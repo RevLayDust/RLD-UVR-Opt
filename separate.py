@@ -1,11 +1,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING
-from demucs.apply import apply_model, demucs_segments
-from demucs.hdemucs import HDemucs
-from demucs.model_v2 import auto_load_demucs_model_v2
-from demucs.pretrained import get_model as _gm
-from demucs.utils import apply_model_v1
-from demucs.utils import apply_model_v2
+# Demucs PyTorch modules are imported lazily inside legacy fallback methods
+# to maintain eager ML package dependencies and prevent eager Tkinter loading.
 from lib_v5.tfc_tdf_v3 import TFC_TDF_net, STFT
 from lib_v5 import spec_utils
 from lib_v5.vr_network import nets
@@ -240,7 +236,7 @@ class SmartPrecisionPolicy:
         Returns:
             The actual precision mode that will be applied at runtime.
         """
-        if model_type == 'ONNX':
+        if model_type in ('ONNX', 'ONNX-Demucs') or model_type.startswith('ONNX'):
             if self.mode == 'FP32':
                 return 'FP32'
             elif self.mode == 'FP16':
@@ -1595,6 +1591,150 @@ class SeperateMDXC(SeperateAttributes):
             del estimated_sources
             return pitch_fix(est_s) if self.is_pitch_change else est_s
 
+def _is_gpu_requested(run_type) -> bool:
+    """Check if GPU execution was requested in run_type."""
+    if not run_type:
+        return False
+    gpu_identifiers = ('cuda', 'nvtensorrt', 'tensorrt', 'directml', 'dml', 'nv_tensorrt_rtx')
+    if isinstance(run_type, (list, tuple)):
+        for item in run_type:
+            name = item[0] if isinstance(item, tuple) else str(item)
+            if any(k in name.lower() for k in gpu_identifiers):
+                return True
+    elif isinstance(run_type, str):
+        if any(k in run_type.lower() for k in gpu_identifiers):
+            return True
+    return False
+
+
+def resolve_demucs_model(model_path: str, primary_stem: str = None) -> tuple[str, str, dict[str, str]]:
+    """Resolve Demucs model path to an ONNX model file or detect legacy checkpoint format.
+
+    Args:
+        model_path: Path to .onnx, .yaml, or legacy .th/.th.gz model.
+        primary_stem: Target primary stem (e.g. 'Vocals', 'Instrumental', 'Drums', etc.).
+
+    Returns:
+        (resolved_file_path, model_format, stem_models_dict)
+        where model_format is 'onnx', 'yaml', or 'legacy'.
+    """
+    model_path_str = str(model_path).strip()
+    path_obj = Path(model_path_str)
+    file_name = path_obj.name
+    lower_name = file_name.lower()
+
+    base_dir = Path(__file__).parent.resolve()
+
+    # Search directories for Demucs models (both relative to CWD and anchored to repo root)
+    raw_dirs: list[Path] = []
+    if path_obj.parent and str(path_obj.parent) != '.':
+        raw_dirs.append(path_obj.parent)
+        if not path_obj.is_absolute():
+            raw_dirs.append((base_dir / path_obj.parent).resolve())
+    raw_dirs.append(Path("models/Demucs_Models/v3_v4_repo"))
+    raw_dirs.append(Path("models/Demucs_Models"))
+    raw_dirs.append((base_dir / "models" / "Demucs_Models" / "v3_v4_repo").resolve())
+    raw_dirs.append((base_dir / "models" / "Demucs_Models").resolve())
+
+    search_dirs: list[Path] = []
+    seen = set()
+    for sdir in raw_dirs:
+        try:
+            resolved_sdir = sdir.resolve()
+            if resolved_sdir not in seen:
+                seen.add(resolved_sdir)
+                search_dirs.append(resolved_sdir)
+        except Exception:
+            if sdir not in seen:
+                seen.add(sdir)
+                search_dirs.append(sdir)
+
+    # 1. Direct .onnx model
+    if lower_name.endswith('.onnx'):
+        if path_obj.is_file():
+            return str(path_obj.resolve()), 'onnx', {}
+        if not path_obj.is_absolute():
+            anchored = (base_dir / path_obj).resolve()
+            if anchored.is_file():
+                return str(anchored), 'onnx', {}
+        for sdir in search_dirs:
+            candidate = sdir / file_name
+            if candidate.is_file():
+                return str(candidate.resolve()), 'onnx', {}
+        return model_path_str, 'onnx', {}
+
+    # 2. .yaml / .yml configuration (e.g. htdemucs_ft.yaml)
+    if lower_name.endswith(('.yaml', '.yml')):
+        stem_base = path_obj.stem
+        stem_models: dict[str, str] = {}
+        for stem in ('vocals', 'drums', 'bass', 'other'):
+            stem_filename = f"{stem_base}_{stem}.onnx"
+            for sdir in search_dirs:
+                candidate = sdir / stem_filename
+                if candidate.is_file():
+                    stem_models[stem] = str(candidate.resolve())
+                    break
+
+        # Check if single monolithic .onnx exists for this yaml
+        single_onnx = f"{stem_base}.onnx"
+        for sdir in search_dirs:
+            candidate = sdir / single_onnx
+            if candidate.is_file():
+                return str(candidate.resolve()), 'yaml', stem_models
+
+        if stem_models:
+            target_key = (primary_stem.lower() if primary_stem else 'vocals')
+            if target_key == 'instrumental':
+                target_key = 'vocals'
+            resolved_stem_file = stem_models.get(target_key)
+            if not resolved_stem_file:
+                resolved_stem_file = stem_models.get('vocals') or next(iter(stem_models.values()))
+            return resolved_stem_file, 'yaml', stem_models
+
+        # If no ONNX equivalents found for yaml, check if yaml itself exists
+        if path_obj.is_file():
+            return str(path_obj.resolve()), 'legacy', {}
+        if not path_obj.is_absolute():
+            anchored = (base_dir / path_obj).resolve()
+            if anchored.is_file():
+                return str(anchored), 'legacy', {}
+        for sdir in search_dirs:
+            candidate = sdir / file_name
+            if candidate.is_file():
+                return str(candidate.resolve()), 'legacy', {}
+        return model_path_str, 'legacy', {}
+
+    # 3. Legacy PyTorch checkpoint (.th / .th.gz)
+    if lower_name.endswith(('.th', '.th.gz')):
+        if lower_name.endswith('.th.gz'):
+            base_stem = file_name[:-6]
+        else:
+            base_stem = file_name[:-3]
+
+        onnx_candidates = [f"{base_stem}.onnx", f"{base_stem}_vocals.onnx"]
+        for onnx_cand in onnx_candidates:
+            for sdir in search_dirs:
+                candidate = sdir / onnx_cand
+                if candidate.is_file():
+                    return str(candidate.resolve()), 'onnx', {}
+
+        if path_obj.is_file():
+            return str(path_obj.resolve()), 'legacy', {}
+        if not path_obj.is_absolute():
+            anchored = (base_dir / path_obj).resolve()
+            if anchored.is_file():
+                return str(anchored), 'legacy', {}
+        for sdir in search_dirs:
+            candidate = sdir / file_name
+            if candidate.is_file():
+                return str(candidate.resolve()), 'legacy', {}
+
+        return model_path_str, 'legacy', {}
+
+    # Default fallback
+    return model_path_str, 'legacy', {}
+
+
 class SeperateDemucs(SeperateAttributes):
     def seperate(self):
         samplerate = 44100
@@ -1620,29 +1760,80 @@ class SeperateDemucs(SeperateAttributes):
         if is_no_cache:
             precision = getattr(self.model_data, 'model_precision', MODEL_PRECISION_DEFAULT)
             policy = SmartPrecisionPolicy(precision)
-            self.demucs = MODEL_CACHE.get_model(self.model_path, precision_mode=precision)
-            if self.demucs is None:
-                if self.demucs_version == DEMUCS_V1:
-                    if str(self.model_path).endswith(".gz"):
-                        self.model_path = gzip.open(self.model_path, "rb")
-                    klass, args, kwargs, state = torch.load(self.model_path)
-                    self.demucs = klass(*args, **kwargs)
-                    self.demucs.load_state_dict(state)
-                elif self.demucs_version == DEMUCS_V2:
-                    self.demucs = auto_load_demucs_model_v2(self.demucs_source_list, self.model_path)
-                    self.demucs.load_state_dict(torch.load(self.model_path))
-                else:  
-                    self.demucs = HDemucs(sources=self.demucs_source_list)
-                    self.demucs = _gm(name=os.path.splitext(os.path.basename(self.model_path))[0], 
-                                      repo=Path(os.path.dirname(self.model_path)))
-                    self.demucs = demucs_segments(self.segment, self.demucs)
-                
-                self.demucs = policy.cast_model(self.demucs)
-                self.demucs.to(self.device)
-                self.demucs.eval()
-                MODEL_CACHE.set_model(self.model_path, self.demucs, size_bytes=os.path.getsize(self.model_path), precision_mode=precision)
 
-            policy.diagnose(self.demucs, 'PyTorch-Demucs', execution_provider=str(getattr(self, 'run_type', '')))
+            resolved_path, model_format, stem_models = resolve_demucs_model(
+                self.model_path,
+                primary_stem=getattr(self, 'primary_stem', None)
+            )
+            self.stem_models = stem_models
+            self.model_format = model_format
+            self.resolved_model_path = resolved_path
+
+            if model_format in ('onnx', 'yaml'):
+                # 1. Query MODEL_CACHE before session initialization using resolved canonical path
+                cache_key = resolved_path or self.model_path
+                self.demucs = MODEL_CACHE.get_model(cache_key, precision_mode=precision)
+                if self.demucs is None:
+                    model_file = resolved_path
+                    self.demucs = create_onnx_session(model_file, self.run_type, policy)
+                    size_bytes = os.path.getsize(model_file) if os.path.exists(model_file) else 0
+                    MODEL_CACHE.set_model(cache_key, self.demucs, size_bytes=size_bytes, precision_mode=precision)
+
+                # Store session on both self.demucs and self.ort_session
+                self.ort_session = self.demucs
+
+                # 2. Execution provider verification & transparency
+                active_providers = self.demucs.get_providers() if hasattr(self.demucs, 'get_providers') else []
+                if _is_gpu_requested(self.run_type):
+                    has_gpu = any(
+                        any(gk in p.lower() for gk in ('cuda', 'nvtensorrt', 'tensorrt', 'directml', 'dml', 'nv_tensorrt_rtx'))
+                        for p in active_providers
+                    )
+                    if not has_gpu:
+                        print(f"[DEMUCS-ONNX] [WARN] GPU execution requested in run_type ({self.run_type}) but active provider is CPU only ({active_providers}). Falling back to CPU execution.")
+
+                # 3. Precision policy diagnostics
+                policy.diagnose(self.demucs, 'ONNX-Demucs', execution_provider=str(getattr(self, 'run_type', '')))
+
+            else:
+                # Legacy PyTorch checkpoint (.th / .th.gz)
+                print(f"[DEMUCS-ONNX] [WARN] Legacy PyTorch checkpoint '{os.path.basename(self.model_path)}' has no ONNX equivalent. Falling back to PyTorch execution.")
+                self.demucs = MODEL_CACHE.get_model(self.model_path, precision_mode=precision)
+                if self.demucs is None:
+                    if self.demucs_version == DEMUCS_V1:
+                        if str(self.model_path).endswith(".gz"):
+                            with gzip.open(self.model_path, "rb") as gz_file:
+                                try:
+                                    klass, args, kwargs, state = torch.load(gz_file, weights_only=False)
+                                except TypeError:
+                                    klass, args, kwargs, state = torch.load(gz_file)
+                        else:
+                            try:
+                                klass, args, kwargs, state = torch.load(self.model_path, weights_only=False)
+                            except TypeError:
+                                klass, args, kwargs, state = torch.load(self.model_path)
+                        self.demucs = klass(*args, **kwargs)
+                        self.demucs.load_state_dict(state)
+                    elif self.demucs_version == DEMUCS_V2:
+                        from demucs.model_v2 import auto_load_demucs_model_v2
+                        self.demucs = auto_load_demucs_model_v2(self.demucs_source_list, self.model_path)
+                        self.demucs.load_state_dict(torch.load(self.model_path))
+                    else:  
+                        from demucs.hdemucs import HDemucs
+                        from demucs.pretrained import get_model as _gm
+                        from demucs.apply import demucs_segments
+                        self.demucs = HDemucs(sources=self.demucs_source_list)
+                        self.demucs = _gm(name=os.path.splitext(os.path.basename(self.model_path))[0], 
+                                          repo=Path(os.path.dirname(self.model_path)))
+                        self.demucs = demucs_segments(self.segment, self.demucs)
+
+                    self.demucs = policy.cast_model(self.demucs)
+                    self.demucs.to(self.device)
+                    self.demucs.eval()
+                    size_bytes = os.path.getsize(self.model_path) if os.path.exists(self.model_path) else 0
+                    MODEL_CACHE.set_model(self.model_path, self.demucs, size_bytes=size_bytes, precision_mode=precision)
+
+                policy.diagnose(self.demucs, 'PyTorch-Demucs', execution_provider=str(getattr(self, 'run_type', '')))
 
             if self.pre_proc_model:
                 if self.primary_stem not in [VOCAL_STEM, INST_STEM]:
@@ -1664,7 +1855,6 @@ class SeperateDemucs(SeperateAttributes):
             
             self.write_to_console(DONE, base_text='')
             
-            del self.demucs
             clear_gpu_cache()
             
         if isinstance(inst_source, np.ndarray):
@@ -1777,68 +1967,240 @@ class SeperateDemucs(SeperateAttributes):
             if self.is_secondary_model:    
                 return secondary_sources
     
-    def demix_demucs(self, mix):
-        
+    def _demix_demucs_onnx(self, mix: np.ndarray) -> np.ndarray:
+        """
+        Pure ONNX Runtime audio chunking, normalization, overlap-add, denormalization,
+        and canonical stem reordering inference pipeline.
+        """
         org_mix = mix
-        
+        sr_pitched = 44100
+        if getattr(self, 'is_pitch_change', False):
+            mix, sr_pitched = spec_utils.change_pitch_semitones(mix, 44100, semitone_shift=-self.semitone_shift)
+
+        # 1. Format input audio: ensure 2-channel stereo float32 of shape (2, num_samples)
+        if not isinstance(mix, np.ndarray):
+            mix = np.asarray(mix, dtype=np.float32)
+        else:
+            mix = mix.astype(np.float32, copy=False)
+
+        if mix.ndim == 1:
+            mix = np.stack([mix, mix], axis=0)
+        elif mix.ndim == 2:
+            if mix.shape[0] != 2 and mix.shape[1] == 2:
+                mix = mix.T
+            elif mix.shape[0] == 1:
+                mix = np.repeat(mix, 2, axis=0)
+
+        num_samples = mix.shape[1]
+        if num_samples == 0:
+            return np.zeros((4, 2, 0), dtype=np.float32)
+
+        # 2. Whole-track Demucs normalization with zero-variance protection
+        ref = mix.mean(0)
+        mean = float(ref.mean())
+        std = float(ref.std())
+        if std < 1e-8:
+            std = 1e-8
+        mix_norm = (mix - mean) / std
+
+        # 3. Model input inspection: segment size and precision
+        segment_size = 343980
+        input_name = 'mix'
+        is_fp16 = False
+        if hasattr(self.demucs, 'get_inputs') and callable(self.demucs.get_inputs):
+            inputs = self.demucs.get_inputs()
+            if inputs:
+                input_meta = inputs[0]
+                input_name = getattr(input_meta, 'name', 'mix')
+                in_shape = getattr(input_meta, 'shape', None)
+                if in_shape and len(in_shape) >= 3 and isinstance(in_shape[-1], int) and in_shape[-1] > 0:
+                    segment_size = in_shape[-1]
+                input_type_str = str(getattr(input_meta, 'type', '')).lower()
+                is_fp16 = 'float16' in input_type_str
+
+        def _run_ort_chunk(chunk_data: np.ndarray) -> np.ndarray:
+            """Run ONNX Runtime inference on a single (2, segment_size) chunk and return (4, 2, segment_size)."""
+            tensor_input = chunk_data[np.newaxis, :, :]  # Shape: (1, 2, segment_size)
+            if is_fp16:
+                tensor_input = tensor_input.astype(np.float16)
+            else:
+                tensor_input = tensor_input.astype(np.float32, copy=False)
+
+            out = self.demucs.run(None, {input_name: tensor_input})[0]
+            if out.dtype != np.float32:
+                out = out.astype(np.float32)
+            if out.ndim == 4 and out.shape[0] == 1:
+                out = out[0]
+            return out  # Shape: (4, 2, segment_size)
+
+        # 4. Chunking and Inference
+        if num_samples <= segment_size:
+            # Case A: Audio shorter than or equal to 1 segment -> Symmetrical center padding
+            pad_left = (segment_size - num_samples) // 2
+            pad_right = segment_size - num_samples - pad_left
+            padded_mix = np.pad(mix_norm, ((0, 0), (pad_left, pad_right)), mode='constant')
+
+            if hasattr(self, 'set_progress_bar') and callable(self.set_progress_bar):
+                try:
+                    self.set_progress_bar(1, 1)
+                except TypeError:
+                    try:
+                        self.set_progress_bar(1.0)
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
+
+            out_chunk = _run_ort_chunk(padded_mix)
+            sources = out_chunk[:, :, pad_left : pad_left + num_samples]
+
+        else:
+            # Case B: Audio longer than 1 segment -> Overlap-add reconstruction
+            try:
+                overlap = float(getattr(self, 'overlap', 0.25))
+            except (ValueError, TypeError):
+                overlap = 0.25
+            if not (0.0 <= overlap < 1.0):
+                overlap = 0.25
+
+            stride = int(segment_size * (1.0 - overlap))
+            if stride <= 0:
+                stride = segment_size
+
+            pad_right = (stride - ((num_samples - segment_size) % stride)) % stride
+            padded_mix = np.pad(mix_norm, ((0, 0), (0, pad_right)), mode='constant')
+            padded_length = padded_mix.shape[-1]
+
+            # Symmetrical triangular crossfade window
+            half = segment_size // 2
+            weight = np.concatenate([
+                np.arange(1, half + 1, dtype=np.float32),
+                np.arange(segment_size - half, 0, -1, dtype=np.float32)
+            ])
+            weight = weight / float(weight.max())
+
+            out_buffer = np.zeros((4, 2, padded_length), dtype=np.float32)
+            sum_weight = np.zeros((padded_length,), dtype=np.float32)
+
+            starts = list(range(0, padded_length - segment_size + 1, stride))
+            total_chunks = len(starts)
+
+            for idx, start in enumerate(starts):
+                chunk = padded_mix[:, start : start + segment_size]
+                out_chunk = _run_ort_chunk(chunk)
+
+                out_buffer[:, :, start : start + segment_size] += out_chunk * weight[np.newaxis, np.newaxis, :]
+                sum_weight[start : start + segment_size] += weight
+
+                if hasattr(self, 'set_progress_bar') and callable(self.set_progress_bar):
+                    try:
+                        self.set_progress_bar(idx + 1, total_chunks)
+                    except TypeError:
+                        try:
+                            self.set_progress_bar((idx + 1) / total_chunks)
+                        except Exception:
+                            pass
+                    except Exception:
+                        pass
+
+            sum_weight_safe = np.maximum(sum_weight, 1e-8)
+            out_buffer = out_buffer / sum_weight_safe[np.newaxis, np.newaxis, :]
+            sources = out_buffer[:, :, :num_samples]
+
+        # 5. Denormalize: invert whole-track normalization
+        sources = sources * std + mean
+
+        # 6. Canonical stem permutation: map Demucs native [drums, bass, other, vocals]
+        # to UVR DEMUCS_4_SOURCE_MAPPER [bass, drums, other, vocals]
+        if sources.shape[0] >= 2:
+            sources[[0, 1]] = sources[[1, 0]]
+
+        # 7. Pitch change restoration
+        if getattr(self, 'is_pitch_change', False):
+            sources = np.stack([self.pitch_fix(stem, sr_pitched, org_mix) for stem in sources])
+
+        return sources
+
+    def _demix_demucs_legacy(self, mix):
+        """Legacy PyTorch apply_model fallback for .th / .th.gz checkpoints."""
+        org_mix = mix
         if self.is_pitch_change:
             mix, sr_pitched = spec_utils.change_pitch_semitones(mix, 44100, semitone_shift=-self.semitone_shift)
-        
+
         processed = {}
         mix = torch.tensor(mix, dtype=torch.float32)
-        ref = mix.mean(0)        
+        ref = mix.mean(0)
         mix = (mix - ref.mean()) / ref.std()
-        mix_infer = mix 
-        
+        mix_infer = mix
+
         precision = getattr(self.model_data, 'model_precision', MODEL_PRECISION_DEFAULT)
         policy = SmartPrecisionPolicy(precision)
         enabled_amp = policy.enabled_amp
         amp_dtype = policy.amp_dtype
-        
+
         mix_infer_dev = mix_infer.to(self.device)
         if policy.is_fp16:
             mix_infer_dev = mix_infer_dev.half()
         elif policy.is_bf16:
             mix_infer_dev = mix_infer_dev.bfloat16()
-            
+
         with torch.no_grad():
             with torch.cuda.amp.autocast(enabled=enabled_amp, dtype=amp_dtype):
                 if self.demucs_version == DEMUCS_V1:
-                    sources = apply_model_v1(self.demucs, 
-                                                mix_infer_dev, 
-                                                self.shifts, 
-                                                self.is_split_mode,
-                                                set_progress_bar=self.set_progress_bar)
+                    from demucs.utils import apply_model_v1
+                    sources = apply_model_v1(
+                        self.demucs,
+                        mix_infer_dev,
+                        self.shifts,
+                        self.is_split_mode,
+                        set_progress_bar=self.set_progress_bar,
+                    )
                 elif self.demucs_version == DEMUCS_V2:
-                    sources = apply_model_v2(self.demucs, 
-                                                mix_infer_dev, 
-                                                self.shifts,
-                                                self.is_split_mode,
-                                                self.overlap,
-                                                set_progress_bar=self.set_progress_bar)
+                    from demucs.utils import apply_model_v2
+                    sources = apply_model_v2(
+                        self.demucs,
+                        mix_infer_dev,
+                        self.shifts,
+                        self.is_split_mode,
+                        self.overlap,
+                        set_progress_bar=self.set_progress_bar,
+                    )
                 else:
-                    sources = apply_model(self.demucs, 
-                                            mix_infer_dev[None], 
-                                            self.shifts,
-                                            self.is_split_mode,
-                                            self.overlap,
-                                            static_shifts=1 if self.shifts == 0 else self.shifts,
-                                            set_progress_bar=self.set_progress_bar,
-                                            device=self.device)[0]
+                    from demucs.apply import apply_model
+                    sources = apply_model(
+                        self.demucs,
+                        mix_infer_dev[None],
+                        self.shifts,
+                        self.is_split_mode,
+                        self.overlap,
+                        static_shifts=1 if self.shifts == 0 else self.shifts,
+                        set_progress_bar=self.set_progress_bar,
+                        device=self.device,
+                    )[0]
             sources = sources.to(torch.float32)
-        
+
         sources = (sources * ref.std() + ref.mean()).cpu().numpy()
-        sources[[0,1]] = sources[[1,0]]
-        processed[mix] = sources[:,:,0:None].copy()
+        sources[[0, 1]] = sources[[1, 0]]
+        processed[mix] = sources[:, :, 0:None].copy()
         sources = list(processed.values())
-        sources = [s[:,:,0:None] for s in sources]
-        #sources = [self.pitch_fix(s[:,:,0:None], sr_pitched, org_mix) if self.is_pitch_change else s[:,:,0:None] for s in sources]
+        sources = [s[:, :, 0:None] for s in sources]
         sources = np.concatenate(sources, axis=-1)
-                     
+
         if self.is_pitch_change:
             sources = np.stack([self.pitch_fix(stem, sr_pitched, org_mix) for stem in sources])
-                        
+
         return sources
+
+    def demix_demucs(self, mix: np.ndarray) -> np.ndarray:
+        is_onnx = (
+            hasattr(getattr(self, 'demucs', None), 'run')
+            or isinstance(getattr(self, 'demucs', None), ort.InferenceSession)
+            or getattr(self, 'model_format', None) in ('onnx', 'yaml')
+        )
+        if is_onnx:
+            return self._demix_demucs_onnx(mix)
+        else:
+            return self._demix_demucs_legacy(mix)
 
 class SeperateVR(SeperateAttributes):        
 
