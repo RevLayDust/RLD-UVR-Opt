@@ -491,7 +491,7 @@ ERROR_OPTION = "Open Error Log"
 VERIFY_BEGIN = 'Verifying file '
 SAMPLE_BEGIN = 'Creating Sample '
 MODEL_MISSING_CHECK = 'Model Missing:'
-OPTION_LIST = [MDX_OPTION, HELP_OPTION, ERROR_OPTION] # MDX-Net only for now
+OPTION_LIST = [MDX_OPTION, DEMUCS_OPTION, HELP_OPTION, ERROR_OPTION]
 
 #Menu Strings
 VR_MENU ='VR Menu'
@@ -1146,6 +1146,7 @@ CHOSEN_PROCESS_METHOD_HELP = (
     'Select from various AI networks and algorithms to process your track:\n'
     '\n'
     '• MDX-Net: Employs a Hybrid Spectrogram network for source separation.\n'
+    '• Demucs: Separates tracks into up to 4 stems (Vocals, Drums, Bass, Other) via ONNX Runtime.\n'
     '• Audio Tools: Additional utilities for added convenience.'
 )        
 

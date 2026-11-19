@@ -79,43 +79,67 @@ class ModelCacheManager:
         return os.path.normpath(os.path.abspath(model_path))
 
     @staticmethod
+    def _normalize_device_key(device_key):
+        return str(device_key) if device_key is not None else None
+
+    @staticmethod
     def _same_precision(cached_precision, requested_precision):
         return requested_precision is None or cached_precision == requested_precision
 
-    def get_model(self, model_path, precision_mode=None):
+    @staticmethod
+    def _same_device(cached_device, requested_device):
+        return requested_device is None or cached_device == requested_device
+
+    def get_model(self, model_path, precision_mode=None, device_key=None):
         normalized_path = self._normalize_path(model_path)
+        normalized_device = self._normalize_device_key(device_key)
         with self._lock:
-            self._evict_inactive(normalized_path, precision_mode)
-            print(f"[DIAGNOSTIC] get_model lookup: {model_path} -> normalized: {normalized_path}")
+            self._evict_inactive(normalized_path, precision_mode, normalized_device)
+            print(f"[DIAGNOSTIC] get_model lookup: {model_path} -> normalized: {normalized_path} (device={normalized_device})")
             entry = self.cache.get(normalized_path)
-            if entry is not None and self._same_precision(entry.get('precision_mode'), precision_mode):
+            if (
+                entry is not None
+                and self._same_precision(entry.get('precision_mode'), precision_mode)
+                and self._same_device(entry.get('device_key'), normalized_device)
+            ):
                 entry['last_used'] = time.time()
                 print(f"Model Cache Hit: Reusing resident model {os.path.basename(model_path)}")
                 return entry['model_obj']
             print(f"[DIAGNOSTIC] get_model Cache Miss for: {normalized_path}")
             return None
 
-    def set_model(self, model_path, model_obj, size_bytes=0, precision_mode=None):
+    def set_model(self, model_path, model_obj, size_bytes=0, precision_mode=None, device_key=None):
         normalized_path = self._normalize_path(model_path)
+        normalized_device = self._normalize_device_key(device_key)
         with self._lock:
-            self._evict_inactive(normalized_path, precision_mode)
+            self._evict_inactive(normalized_path, precision_mode, normalized_device)
             if normalized_path in self.cache:
                 self.unload_model(normalized_path, reason="Session Replacement")
             self.cache[normalized_path] = {
                 'model_obj': model_obj,
                 'last_used': time.time(),
                 'size_bytes': size_bytes,
-                'precision_mode': precision_mode
+                'precision_mode': precision_mode,
+                'device_key': normalized_device,
             }
-            print(f"Model Cache Store: Resident model cached {os.path.basename(model_path)} (precision: {precision_mode})")
+            print(
+                f"Model Cache Store: Resident model cached {os.path.basename(model_path)} "
+                f"(precision: {precision_mode}, device: {normalized_device})"
+            )
 
-    def _evict_inactive(self, requested_path, requested_precision):
+    def _evict_inactive(self, requested_path, requested_precision, requested_device=None):
         for cached_path, entry in list(self.cache.items()):
             same_path = cached_path == requested_path
             same_precision = self._same_precision(entry.get('precision_mode'), requested_precision)
-            if same_path and same_precision:
+            same_device = self._same_device(entry.get('device_key'), requested_device)
+            if same_path and same_precision and same_device:
                 continue
-            reason = "Precision Change" if same_path else "Model Change"
+            if not same_path:
+                reason = "Model Change"
+            elif not same_device:
+                reason = "Device/Provider Change"
+            else:
+                reason = "Precision Change"
             self.unload_model(cached_path, reason=reason)
 
     def evict_if_necessary(self, incoming_size_bytes=0):
@@ -231,12 +255,15 @@ class SmartPrecisionPolicy:
         """Returns what precision will actually be used for a given model type.
         
         Args:
-            model_type: 'ONNX', 'PyTorch-CKPT', or 'PyTorch-ConvertModel'
+            model_type: 'ONNX', 'ONNX-Demucs', 'PyTorch-CKPT', or 'PyTorch-ConvertModel'
             
         Returns:
             The actual precision mode that will be applied at runtime.
         """
-        if model_type in ('ONNX', 'ONNX-Demucs') or model_type.startswith('ONNX'):
+        if model_type == 'ONNX-Demucs':
+            # Demucs ONNX graphs require FP32 because FP16 conversion causes converter errors or NaNs
+            return 'FP32'
+        if model_type == 'ONNX' or model_type.startswith('ONNX'):
             if self.mode == 'FP32':
                 return 'FP32'
             elif self.mode == 'FP16':
@@ -295,7 +322,12 @@ class SmartPrecisionPolicy:
                 report['effective_mode'] = 'FP32'
             # Report limitations honestly
             if self.mode != report['effective_mode']:
-                if self.mode == 'BF16':
+                if model_type == 'ONNX-Demucs' and self.mode == 'FP16':
+                    report['fallback_reason'] = (
+                        "Demucs ONNX models execute at FP32 because in-memory FP16 graph conversion "
+                        "causes converter failures or NaN outputs."
+                    )
+                elif self.mode == 'BF16':
                     report['fallback_reason'] = (
                         f"ONNX Runtime does not support {self.mode}. "
                         f"Model executes at {report['effective_mode']}. "
@@ -404,30 +436,45 @@ def create_onnx_fp16_session(model_path, providers):
         gc.collect()
 
 
-def create_onnx_session(model_path, providers, precision_policy):
-    # Delegate to TensorRT-RTX wrapper if TensorRT-RTX was requested
-    is_trt_requested = any(
+def _is_demucs_onnx_path(model_path: str) -> bool:
+    """Return True if model_path points to a Demucs ONNX graph unsuitable for FP16 graph conversion."""
+    base_name = os.path.basename(str(model_path)).lower()
+    return base_name.endswith('.onnx') and ('demucs' in base_name or 'htdemucs' in base_name)
+
+
+def create_onnx_session(model_path, providers, precision_policy, allow_fp16: bool = True):
+    gpu_requested = _is_gpu_requested(providers)
+    effective_providers = list(providers) if gpu_requested else ['CPUExecutionProvider']
+    use_fp16 = bool(precision_policy.is_fp16 and allow_fp16 and not _is_demucs_onnx_path(model_path))
+
+    if precision_policy.is_fp16 and not use_fp16:
+        print(
+            f"[PRECISION] Demucs ONNX model '{os.path.basename(str(model_path))}' requires FP32 execution "
+            "(FP16 graph conversion is numerically unstable / unsupported). Using FP32."
+        )
+
+    # Delegate to TensorRT-RTX wrapper only when GPU execution with TensorRT-RTX was requested
+    is_trt_requested = gpu_requested and any(
         (isinstance(p, tuple) and "NvTensorRTRTX" in p[0]) or (isinstance(p, str) and "NvTensorRTRTX" in p)
-        for p in providers
-    ) if isinstance(providers, (list, tuple)) else False
+        for p in effective_providers
+    )
 
     if is_trt_requested:
         from engine.tensorrt_rtx import create_trt_rtx_session
         dev_id = 0
         cuda_options = None
-        if isinstance(providers, (list, tuple)):
-            for p in providers:
-                if isinstance(p, tuple):
-                    if p[0] == 'CUDAExecutionProvider' and isinstance(p[1], dict):
-                        cuda_options = p[1]
-                    if isinstance(p[1], dict) and "device_id" in p[1]:
-                        try:
-                            dev_id = int(p[1]["device_id"])
-                        except Exception:
-                            dev_id = 0
+        for p in effective_providers:
+            if isinstance(p, tuple):
+                if p[0] == 'CUDAExecutionProvider' and isinstance(p[1], dict):
+                    cuda_options = p[1]
+                if isinstance(p[1], dict) and "device_id" in p[1]:
+                    try:
+                        dev_id = int(p[1]["device_id"])
+                    except Exception:
+                        dev_id = 0
 
         model_name = os.path.basename(model_path)
-        if precision_policy.is_fp16:
+        if use_fp16:
             # Respect FP16 preset on TensorRT-RTX path
             import onnx
             from onnxconverter_common import float16
@@ -477,17 +524,21 @@ def create_onnx_session(model_path, providers, precision_policy):
                 model_name=model_name,
             )
 
-    if not precision_policy.is_fp16:
-        return ort.InferenceSession(model_path, providers=providers)
+    if not use_fp16:
+        session = ort.InferenceSession(model_path, providers=effective_providers)
+    else:
+        try:
+            session = create_onnx_fp16_session(model_path, effective_providers)
+        except Exception as error:
+            print(
+                f"[PRECISION] In-memory FP16 conversion failed ({type(error).__name__}: {error}). "
+                "Falling back to the original FP32 ONNX model without writing a temporary file."
+            )
+            session = ort.InferenceSession(model_path, providers=effective_providers)
 
-    try:
-        return create_onnx_fp16_session(model_path, providers)
-    except Exception as error:
-        print(
-            f"[PRECISION] In-memory FP16 conversion failed ({type(error).__name__}: {error}). "
-            "Falling back to the original FP32 ONNX model without writing a temporary file."
-        )
-        return ort.InferenceSession(model_path, providers=providers)
+    if hasattr(session, 'get_providers'):
+        print(f"[BACKEND] Active execution provider: {session.get_providers()}")
+    return session
 
 
  
@@ -654,6 +705,11 @@ class SeperateAttributes:
                         'cudnn_conv_algo_search': 'HEURISTIC',
                         'do_copy_in_default_stream': 'True'
                     }
+                    if self.device_set != DEFAULT:
+                        try:
+                            cuda_options['device_id'] = str(int(self.device_set))
+                        except (ValueError, TypeError):
+                            pass
                     chosen_ep = getattr(model_data, 'execution_provider', 'CUDAExecutionProvider')
                     if chosen_ep == 'NvTensorRTRTXExecutionProvider':
                         self.run_type = ['NvTensorRTRTXExecutionProvider', ('CUDAExecutionProvider', cuda_options), 'CPUExecutionProvider']
@@ -745,6 +801,18 @@ class SeperateAttributes:
             
     def __del__(self):
         print(f"[DIAGNOSTIC] === SeperateAttributes Destructor Called for: {getattr(self, 'model_basename', 'Unknown Model')} ===")
+
+    def _get_cache_device_key(self) -> str:
+        """Return canonical cache identity combining compute device and requested EP."""
+        if getattr(self, 'is_gpu_conversion', -1) < 0:
+            return "cpu|CPUExecutionProvider"
+        ep_names = []
+        for provider in (getattr(self, 'run_type', None) or ['CPUExecutionProvider']):
+            if isinstance(provider, (list, tuple)) and provider:
+                ep_names.append(str(provider[0]))
+            else:
+                ep_names.append(str(provider))
+        return f"{self.device}|{'->'.join(ep_names)}"
             
     def check_label_secondary_stem_runs(self):
 
@@ -958,10 +1026,11 @@ class SeperateMDX(SeperateAttributes):
 
             precision = getattr(self.model_data, 'model_precision', MODEL_PRECISION_DEFAULT)
             policy = SmartPrecisionPolicy(precision)
+            cache_device_key = self._get_cache_device_key()
             if not self.is_mdx_ckpt and hasattr(self, 'dim_t'):
                 self.mdx_segment_size = min(self.mdx_segment_size, self.dim_t)
 
-            cached_model = MODEL_CACHE.get_model(self.model_path, precision_mode=precision)
+            cached_model = MODEL_CACHE.get_model(self.model_path, precision_mode=precision, device_key=cache_device_key)
             if cached_model is not None:
                 if self.is_mdx_ckpt:
                     self.model_run = cached_model
@@ -988,7 +1057,7 @@ class SeperateMDX(SeperateAttributes):
                     self.model_run = separator.load_from_checkpoint(self.model_path)
                     self.model_run = policy.cast_model(self.model_run)
                     self.model_run = self.model_run.to(self.device).eval()
-                    MODEL_CACHE.set_model(self.model_path, self.model_run, size_bytes=os.path.getsize(self.model_path), precision_mode=precision)
+                    MODEL_CACHE.set_model(self.model_path, self.model_run, size_bytes=os.path.getsize(self.model_path), precision_mode=precision, device_key=cache_device_key)
                     policy.diagnose(self.model_run, 'PyTorch-CKPT', execution_provider=str(getattr(self, 'run_type', '')))
                 else:
                     if self.mdx_segment_size <= self.dim_t and not self.is_other_gpu:
@@ -998,13 +1067,13 @@ class SeperateMDX(SeperateAttributes):
                             self.model_run = lambda spek: ONNX_WORKER.execute(ort_.run, None, {'input': spek.cpu().numpy().astype(np.float16)})[0].astype(np.float32)
                         else:
                             self.model_run = lambda spek: ONNX_WORKER.execute(ort_.run, None, {'input': spek.cpu().numpy()})[0]
-                        MODEL_CACHE.set_model(self.model_path, ort_, size_bytes=os.path.getsize(self.model_path), precision_mode=precision)
+                        MODEL_CACHE.set_model(self.model_path, ort_, size_bytes=os.path.getsize(self.model_path), precision_mode=precision, device_key=cache_device_key)
                         policy.diagnose(ort_, 'ONNX', execution_provider=str(getattr(self, 'run_type', '')))
                     else:
                         self.model_run = ConvertModel(load(self.model_path))
                         self.model_run = policy.cast_model(self.model_run)
                         self.model_run.to(self.device).eval()
-                        MODEL_CACHE.set_model(self.model_path, self.model_run, size_bytes=os.path.getsize(self.model_path), precision_mode=precision)
+                        MODEL_CACHE.set_model(self.model_path, self.model_run, size_bytes=os.path.getsize(self.model_path), precision_mode=precision, device_key=cache_device_key)
                         policy.diagnose(self.model_run, 'PyTorch-ConvertModel', execution_provider=str(getattr(self, 'run_type', '')))
 
             self.running_inference_console_write()
@@ -1413,13 +1482,14 @@ class SeperateMDXC(SeperateAttributes):
 
         precision = getattr(self.model_data, 'model_precision', MODEL_PRECISION_DEFAULT)
         policy = SmartPrecisionPolicy(precision)
-        model = MODEL_CACHE.get_model(self.model_path, precision_mode=precision)
+        cache_device_key = self._get_cache_device_key()
+        model = MODEL_CACHE.get_model(self.model_path, precision_mode=precision, device_key=cache_device_key)
         if model is None:
             model = TFC_TDF_net(self.mdx_c_configs, device=self.device)
             model.load_state_dict(torch.load(self.model_path, map_location=cpu))
             model = policy.cast_model(model)
             model.to(self.device).eval()
-            MODEL_CACHE.set_model(self.model_path, model, size_bytes=os.path.getsize(self.model_path), precision_mode=precision)
+            MODEL_CACHE.set_model(self.model_path, model, size_bytes=os.path.getsize(self.model_path), precision_mode=precision, device_key=cache_device_key)
 
         policy.diagnose(model, 'PyTorch-MDXC', execution_provider=str(getattr(self, 'run_type', '')))
 
@@ -1607,6 +1677,164 @@ def _is_gpu_requested(run_type) -> bool:
     return False
 
 
+_DEMUCS_STEM_SUFFIXES = ('vocals', 'drums', 'bass', 'other')
+_DEMUCS_STEM_KEY_TO_UVR = {
+    'bass': BASS_STEM,
+    'drums': DRUM_STEM,
+    'other': OTHER_STEM,
+    'vocals': VOCAL_STEM,
+}
+
+
+def discover_demucs_onnx_entries(
+    demucs_newer_dir: str,
+    demucs_models_dir: str | None = None,
+) -> dict[str, str]:
+    """Discover installed Demucs ONNX models/ensembles and map display labels to paths.
+
+    Groups YAML configurations that have at least one backing ONNX weight file
+    under a single '<stem> (ONNX)' entry, hides YAML/legacy models without
+    installed ONNX weights, and surfaces standalone ungrouped '.onnx' files.
+    """
+    entries: dict[str, str] = {}
+    search_dirs: list[Path] = []
+    seen_dirs: set[str] = set()
+
+    for raw_dir in (demucs_newer_dir, demucs_models_dir):
+        if not raw_dir or not os.path.isdir(raw_dir):
+            continue
+        norm_dir = os.path.normcase(os.path.normpath(os.path.abspath(raw_dir)))
+        if norm_dir not in seen_dirs:
+            seen_dirs.add(norm_dir)
+            search_dirs.append(Path(raw_dir))
+
+    if not search_dirs:
+        return entries
+
+    # Collect all installed .onnx files keyed by lowercase filename and resolved path
+    onnx_by_lower_name: dict[str, str] = {}
+    all_onnx_files: list[Path] = []
+    yaml_files: list[Path] = []
+
+    for directory in search_dirs:
+        try:
+            dir_entries = sorted(os.listdir(directory), key=lambda s: s.lower())
+        except OSError:
+            continue
+        for fname in dir_entries:
+            fpath = directory / fname
+            if not fpath.is_file():
+                continue
+            lower_fname = fname.lower()
+            if lower_fname.endswith('.onnx'):
+                all_onnx_files.append(fpath)
+                onnx_by_lower_name.setdefault(lower_fname, str(fpath))
+            elif lower_fname.endswith(('.yaml', '.yml')):
+                yaml_files.append(fpath)
+
+    consumed_onnx_norm_paths: set[str] = set()
+    stem_check_suffixes = ('vocals', 'drums', 'bass', 'other', 'guitar', 'piano')
+
+    # 1. Group YAML configurations only if backing ONNX weights actually exist on disk
+    for yaml_path in yaml_files:
+        stem_base = yaml_path.stem
+        lower_base = stem_base.lower()
+        backing_paths: list[str] = []
+
+        mono_key = f"{lower_base}.onnx"
+        if mono_key in onnx_by_lower_name:
+            backing_paths.append(onnx_by_lower_name[mono_key])
+
+        for stem_suffix in stem_check_suffixes:
+            stem_key = f"{lower_base}_{stem_suffix}.onnx"
+            if stem_key in onnx_by_lower_name:
+                backing_paths.append(onnx_by_lower_name[stem_key])
+
+        if not backing_paths:
+            # Skip YAML entries whose ONNX weights are not installed (avoid legacy fallback)
+            continue
+
+        label = f"{stem_base} (ONNX)"
+        entries.setdefault(label, str(yaml_path))
+        for bpath in backing_paths:
+            consumed_onnx_norm_paths.add(os.path.normcase(os.path.normpath(os.path.abspath(bpath))))
+
+    # 2. Surface any standalone ONNX files not already claimed by a YAML ensemble
+    for onnx_path in all_onnx_files:
+        norm_onnx = os.path.normcase(os.path.normpath(os.path.abspath(str(onnx_path))))
+        if norm_onnx in consumed_onnx_norm_paths:
+            continue
+        label = f"{onnx_path.stem} (ONNX)"
+        entries.setdefault(label, str(onnx_path))
+
+    return entries
+
+
+def resolve_demucs_display_to_path(
+    model_name: str,
+    demucs_newer_dir: str,
+    demucs_models_dir: str | None = None,
+    name_mapper: dict | None = None,
+    discovered_entries: dict[str, str] | None = None,
+) -> tuple[str, bool]:
+    """Resolve a GUI Demucs dropdown name (or legacy name) to a backing file path.
+
+    Returns (resolved_path, is_valid_on_disk). Orphan YAML files without
+    installed ONNX or legacy weights report is_valid_on_disk=False.
+    """
+    if not model_name or model_name in (CHOOSE_MODEL, NO_MODEL):
+        return "", False
+
+    discovered = (
+        discovered_entries
+        if discovered_entries is not None
+        else discover_demucs_onnx_entries(demucs_newer_dir, demucs_models_dir)
+    )
+    if model_name in discovered:
+        path = discovered[model_name]
+        return path, os.path.isfile(path)
+
+    clean_name = model_name[:-len(" (ONNX)")].strip() if model_name.endswith(" (ONNX)") else model_name
+    onnx_label = f"{clean_name} (ONNX)"
+    if onnx_label in discovered:
+        path = discovered[onnx_label]
+        return path, os.path.isfile(path)
+
+    # Check legacy name mapper (e.g. 'v4 | htdemucs_ft' -> 'htdemucs_ft.yaml')
+    if name_mapper:
+        for file_name, mapped_label in name_mapper.items():
+            if model_name == mapped_label:
+                file_stem = os.path.splitext(file_name)[0]
+                mapped_onnx_label = f"{file_stem} (ONNX)"
+                if mapped_onnx_label in discovered:
+                    path = discovered[mapped_onnx_label]
+                    return path, os.path.isfile(path)
+                for candidate_dir in (demucs_newer_dir, demucs_models_dir):
+                    if candidate_dir:
+                        candidate = os.path.join(candidate_dir, file_name)
+                        if os.path.isfile(candidate):
+                            resolved, fmt, _ = resolve_demucs_model(candidate)
+                            has_weights = (fmt in ('onnx', 'yaml') and os.path.isfile(resolved)) or file_name.lower().endswith(('.th', '.th.gz', '.ckpt'))
+                            return candidate, has_weights
+
+    # Direct file fallback (useful for programmatic callers or legacy tests)
+    for candidate_dir in (demucs_newer_dir, demucs_models_dir):
+        if not candidate_dir:
+            continue
+        for ext in ('', '.onnx', '.yaml', '.yml', '.th', '.th.gz', '.ckpt'):
+            candidate = os.path.join(candidate_dir, f"{clean_name}{ext}")
+            if os.path.isfile(candidate):
+                resolved, fmt, _ = resolve_demucs_model(candidate)
+                if fmt in ('onnx', 'yaml'):
+                    return candidate, os.path.isfile(resolved)
+                if candidate.lower().endswith(('.th', '.th.gz', '.ckpt')):
+                    return candidate, True
+                return candidate, False
+
+    fallback_dir = demucs_newer_dir or demucs_models_dir or ""
+    return os.path.join(fallback_dir, f"{clean_name}.yaml"), False
+
+
 def resolve_demucs_model(model_path: str, primary_stem: str = None) -> tuple[str, str, dict[str, str]]:
     """Resolve Demucs model path to an ONNX model file or detect legacy checkpoint format.
 
@@ -1768,22 +1996,32 @@ class SeperateDemucs(SeperateAttributes):
             self.stem_models = stem_models
             self.model_format = model_format
             self.resolved_model_path = resolved_path
+            cache_device_key = self._get_cache_device_key()
+            self._demucs_precision = precision
+            self._demucs_policy = policy
+            self._demucs_device_key = cache_device_key
 
             if model_format in ('onnx', 'yaml'):
-                # 1. Query MODEL_CACHE before session initialization using resolved canonical path
+                if not resolved_path or not os.path.isfile(resolved_path):
+                    raise FileNotFoundError(
+                        f"Demucs ONNX model file is missing: {resolved_path or self.model_path}"
+                    )
+
+                # 1. Query MODEL_CACHE before session initialization using resolved canonical path and device/EP identity
                 cache_key = resolved_path or self.model_path
-                self.demucs = MODEL_CACHE.get_model(cache_key, precision_mode=precision)
+                self.demucs = MODEL_CACHE.get_model(cache_key, precision_mode=precision, device_key=cache_device_key)
                 if self.demucs is None:
                     model_file = resolved_path
-                    self.demucs = create_onnx_session(model_file, self.run_type, policy)
+                    self.demucs = create_onnx_session(model_file, self.run_type, policy, allow_fp16=False)
                     size_bytes = os.path.getsize(model_file) if os.path.exists(model_file) else 0
-                    MODEL_CACHE.set_model(cache_key, self.demucs, size_bytes=size_bytes, precision_mode=precision)
+                    MODEL_CACHE.set_model(cache_key, self.demucs, size_bytes=size_bytes, precision_mode=precision, device_key=cache_device_key)
 
                 # Store session on both self.demucs and self.ort_session
                 self.ort_session = self.demucs
 
                 # 2. Execution provider verification & transparency
                 active_providers = self.demucs.get_providers() if hasattr(self.demucs, 'get_providers') else []
+                print(f"[BACKEND] Active execution provider: {active_providers}")
                 if _is_gpu_requested(self.run_type):
                     has_gpu = any(
                         any(gk in p.lower() for gk in ('cuda', 'nvtensorrt', 'tensorrt', 'directml', 'dml', 'nv_tensorrt_rtx'))
@@ -1798,7 +2036,7 @@ class SeperateDemucs(SeperateAttributes):
             else:
                 # Legacy PyTorch checkpoint (.th / .th.gz)
                 print(f"[DEMUCS-ONNX] [WARN] Legacy PyTorch checkpoint '{os.path.basename(self.model_path)}' has no ONNX equivalent. Falling back to PyTorch execution.")
-                self.demucs = MODEL_CACHE.get_model(self.model_path, precision_mode=precision)
+                self.demucs = MODEL_CACHE.get_model(self.model_path, precision_mode=precision, device_key=cache_device_key)
                 if self.demucs is None:
                     if self.demucs_version == DEMUCS_V1:
                         if str(self.model_path).endswith(".gz"):
@@ -1831,7 +2069,7 @@ class SeperateDemucs(SeperateAttributes):
                     self.demucs.to(self.device)
                     self.demucs.eval()
                     size_bytes = os.path.getsize(self.model_path) if os.path.exists(self.model_path) else 0
-                    MODEL_CACHE.set_model(self.model_path, self.demucs, size_bytes=size_bytes, precision_mode=precision)
+                    MODEL_CACHE.set_model(self.model_path, self.demucs, size_bytes=size_bytes, precision_mode=precision, device_key=cache_device_key)
 
                 policy.diagnose(self.demucs, 'PyTorch-Demucs', execution_provider=str(getattr(self, 'run_type', '')))
 
@@ -1855,7 +2093,10 @@ class SeperateDemucs(SeperateAttributes):
             
             self.write_to_console(DONE, base_text='')
             
-            clear_gpu_cache()
+            if self.is_gpu_conversion >= 0 and self.device != cpu:
+                clear_gpu_cache()
+            else:
+                gc.collect()
             
         if isinstance(inst_source, np.ndarray):
             source_reshape = spec_utils.reshape_sources(inst_source[self.demucs_source_map[VOCAL_STEM]], source[self.demucs_source_map[VOCAL_STEM]])
@@ -1884,6 +2125,8 @@ class SeperateDemucs(SeperateAttributes):
         
         if (self.demucs_stems == ALL_STEMS and not self.process_data['is_ensemble_master']) or self.is_4_stem_ensemble and not self.is_return_dual:
             for stem_name, stem_value in self.demucs_source_map.items():
+                stem_source_secondary = None
+                model_scale = None
                 if self.is_secondary_model_activated and not self.is_secondary_model and not stem_value >= 4:
                     if self.secondary_model_4_stem[stem_value]:
                         model_scale = self.secondary_model_4_stem_scale[stem_value]
@@ -1945,6 +2188,7 @@ class SeperateDemucs(SeperateAttributes):
                         secondary_source_secondary = self.secondary_source_secondary
                         self.secondary_source = self.process_secondary_stem(secondary_source, secondary_source_secondary)
                         self.secondary_source_map = {self.secondary_stem: self.secondary_source}
+                        secondary_source = self.secondary_source
 
                     self.write_audio(secondary_stem_path, secondary_source, samplerate, stem_name=sec_stem_name)
 
@@ -1967,11 +2211,181 @@ class SeperateDemucs(SeperateAttributes):
             if self.is_secondary_model:    
                 return secondary_sources
     
-    def _demix_demucs_onnx(self, mix: np.ndarray) -> np.ndarray:
+    def _emit_demucs_onnx_progress(self, completed_steps: int, total_steps: int) -> None:
+        """Emit inference progress conforming to the shared UVR 0.1->0.9 fraction contract."""
+        if not (hasattr(self, 'set_progress_bar') and callable(self.set_progress_bar)):
+            return
+        total_safe = max(1, int(total_steps))
+        fraction = min(1.0, max(0.0, float(completed_steps) / total_safe))
+        inference_iterations = 0.8 * fraction
+        try:
+            self.set_progress_bar(0.1, inference_iterations)
+        except TypeError:
+            try:
+                self.set_progress_bar(0.1 + inference_iterations)
+            except Exception:
+                pass
+        except Exception:
+            pass
+
+    @staticmethod
+    def _inspect_demucs_session_input(session, default_segment_size: int = 343980) -> tuple[str, int, bool]:
+        """Inspect ONNX session input metadata returning (input_name, segment_size, is_fp16)."""
+        segment_size = default_segment_size
+        input_name = 'mix'
+        is_fp16 = False
+        if hasattr(session, 'get_inputs') and callable(session.get_inputs):
+            inputs = session.get_inputs()
+            if inputs:
+                input_meta = inputs[0]
+                input_name = getattr(input_meta, 'name', 'mix')
+                in_shape = getattr(input_meta, 'shape', None)
+                if in_shape and len(in_shape) >= 3 and isinstance(in_shape[-1], int) and in_shape[-1] > 0:
+                    segment_size = in_shape[-1]
+                input_type_str = str(getattr(input_meta, 'type', '')).lower()
+                is_fp16 = 'float16' in input_type_str
+        return input_name, segment_size, is_fp16
+
+    def _get_demucs_overlap(self) -> float:
+        try:
+            overlap = float(getattr(self, 'overlap', 0.25))
+        except (ValueError, TypeError):
+            overlap = 0.25
+        if not (0.0 <= overlap < 1.0):
+            overlap = 0.25
+        return overlap
+
+    def _compute_demucs_chunk_count(self, num_samples: int, segment_size: int) -> int:
+        if num_samples <= segment_size:
+            return 1
+        overlap = self._get_demucs_overlap()
+        stride = int(segment_size * (1.0 - overlap))
+        if stride <= 0:
+            stride = segment_size
+        pad_right = (stride - ((num_samples - segment_size) % stride)) % stride
+        padded_length = num_samples + pad_right
+        return max(1, len(range(0, padded_length - segment_size + 1, stride)))
+
+    def _should_use_demucs_bag_onnx(self) -> bool:
+        """Return True when multi-stem ONNX models should be assembled using YAML bag semantics."""
+        if getattr(self, 'model_format', None) != 'yaml':
+            return False
+        stem_models = getattr(self, 'stem_models', None)
+        if not isinstance(stem_models, dict) or len(stem_models) <= 1:
+            return False
+
+        process_data = getattr(self, 'process_data', None)
+        is_ensemble_master = bool(isinstance(process_data, dict) and process_data.get('is_ensemble_master'))
+        list_all_models = getattr(self, 'list_all_models', None) or []
+        is_shared_cache_model = getattr(self, 'model_basename', None) and list_all_models.count(self.model_basename) > 1
+
+        return bool(
+            (getattr(self, 'demucs_stems', None) == ALL_STEMS and not is_ensemble_master)
+            or getattr(self, 'is_4_stem_ensemble', False)
+            or (getattr(self, 'is_demucs_combine_stems', False) and not getattr(self, 'is_primary_stem_only', False))
+            or (
+                getattr(self, 'is_demucs_pre_proc_model_inst_mix', False)
+                and getattr(self, 'pre_proc_model', None) is not None
+                and not getattr(self, 'is_4_stem_ensemble', False)
+            )
+            or (getattr(self, 'is_multi_stem_ensemble', False) and not getattr(self, 'is_secondary_model', False))
+            or is_shared_cache_model
+        )
+
+    def _get_or_load_demucs_onnx_session(self, model_file: str):
+        norm_target = os.path.normcase(os.path.normpath(os.path.abspath(model_file)))
+        resolved_current = getattr(self, 'resolved_model_path', None)
+        if (
+            resolved_current
+            and os.path.normcase(os.path.normpath(os.path.abspath(resolved_current))) == norm_target
+            and getattr(self, 'demucs', None) is not None
+            and hasattr(self.demucs, 'run')
+        ):
+            return self.demucs
+
+        precision = getattr(self, '_demucs_precision', getattr(self.model_data, 'model_precision', MODEL_PRECISION_DEFAULT))
+        policy = getattr(self, '_demucs_policy', None) or SmartPrecisionPolicy(precision)
+        device_key = getattr(self, '_demucs_device_key', None) or self._get_cache_device_key()
+
+        session = MODEL_CACHE.get_model(model_file, precision_mode=precision, device_key=device_key)
+        if session is None:
+            if not os.path.isfile(model_file):
+                raise FileNotFoundError(f"Demucs ONNX model file is missing: {model_file}")
+            session = create_onnx_session(model_file, self.run_type, policy, allow_fp16=False)
+            size_bytes = os.path.getsize(model_file)
+            MODEL_CACHE.set_model(model_file, session, size_bytes=size_bytes, precision_mode=precision, device_key=device_key)
+        return session
+
+    def _demix_demucs_bag_onnx(self, mix: np.ndarray) -> np.ndarray:
+        """Execute per-stem ONNX models sequentially according to htdemucs_ft YAML bag weights."""
+        stem_models = getattr(self, 'stem_models', {}) or {}
+        resolved_current = getattr(self, 'resolved_model_path', None)
+        norm_current = (
+            os.path.normcase(os.path.normpath(os.path.abspath(resolved_current)))
+            if resolved_current else None
+        )
+
+        # Order stems deterministically, prioritizing already-resident stem session to avoid redundant eviction
+        canonical_keys = [k for k in ('drums', 'bass', 'other', 'vocals') if k in stem_models]
+        ordered_items: list[tuple[str, str]] = []
+        remaining_items: list[tuple[str, str]] = []
+        for stem_key in canonical_keys:
+            stem_path = stem_models[stem_key]
+            norm_stem = os.path.normcase(os.path.normpath(os.path.abspath(stem_path)))
+            if norm_current and norm_stem == norm_current and not ordered_items:
+                ordered_items.append((stem_key, stem_path))
+            else:
+                remaining_items.append((stem_key, stem_path))
+        ordered_items.extend(remaining_items)
+
+        if not ordered_items:
+            return self._demix_demucs_onnx(mix)
+
+        # Estimate chunk count for smooth cumulative progress (0.1 -> 0.9 across all bag stems)
+        _, seg_size, _ = self._inspect_demucs_session_input(getattr(self, 'demucs', None))
+        num_samples = mix.shape[1] if isinstance(mix, np.ndarray) and mix.ndim == 2 and mix.shape[0] == 2 else (
+            mix.shape[0] if isinstance(mix, np.ndarray) and mix.ndim == 2 and mix.shape[1] == 2 else len(mix)
+        )
+        chunks_per_model = self._compute_demucs_chunk_count(num_samples, seg_size)
+        total_bag_steps = max(1, len(ordered_items) * chunks_per_model)
+        self.progress_value = 0
+
+        bag_sources = None
+        for stem_key, stem_path in ordered_items:
+            session = self._get_or_load_demucs_onnx_session(stem_path)
+            self.demucs = session
+            self.ort_session = session
+            stem_sources = self._demix_demucs_onnx(
+                mix,
+                _session=session,
+                _progress_total=total_bag_steps,
+                _reset_progress=False,
+            )
+            if bag_sources is None:
+                bag_sources = stem_sources.copy()
+            uvr_stem_name = _DEMUCS_STEM_KEY_TO_UVR.get(stem_key)
+            if uvr_stem_name and uvr_stem_name in DEMUCS_4_SOURCE_MAPPER:
+                ch_idx = DEMUCS_4_SOURCE_MAPPER[uvr_stem_name]
+                if ch_idx < stem_sources.shape[0]:
+                    bag_sources[ch_idx] = stem_sources[ch_idx]
+
+        return bag_sources if bag_sources is not None else np.zeros((4, 2, 0), dtype=np.float32)
+
+    def _demix_demucs_onnx(
+        self,
+        mix: np.ndarray,
+        _session=None,
+        _progress_total: int | None = None,
+        _reset_progress: bool = True,
+    ) -> np.ndarray:
         """
         Pure ONNX Runtime audio chunking, normalization, overlap-add, denormalization,
         and canonical stem reordering inference pipeline.
         """
+        if _reset_progress:
+            self.progress_value = 0
+        session = _session if _session is not None else self.demucs
+
         org_mix = mix
         sr_pitched = 44100
         if getattr(self, 'is_pitch_change', False):
@@ -2004,19 +2418,7 @@ class SeperateDemucs(SeperateAttributes):
         mix_norm = (mix - mean) / std
 
         # 3. Model input inspection: segment size and precision
-        segment_size = 343980
-        input_name = 'mix'
-        is_fp16 = False
-        if hasattr(self.demucs, 'get_inputs') and callable(self.demucs.get_inputs):
-            inputs = self.demucs.get_inputs()
-            if inputs:
-                input_meta = inputs[0]
-                input_name = getattr(input_meta, 'name', 'mix')
-                in_shape = getattr(input_meta, 'shape', None)
-                if in_shape and len(in_shape) >= 3 and isinstance(in_shape[-1], int) and in_shape[-1] > 0:
-                    segment_size = in_shape[-1]
-                input_type_str = str(getattr(input_meta, 'type', '')).lower()
-                is_fp16 = 'float16' in input_type_str
+        input_name, segment_size, is_fp16 = self._inspect_demucs_session_input(session)
 
         def _run_ort_chunk(chunk_data: np.ndarray) -> np.ndarray:
             """Run ONNX Runtime inference on a single (2, segment_size) chunk and return (4, 2, segment_size)."""
@@ -2026,7 +2428,7 @@ class SeperateDemucs(SeperateAttributes):
             else:
                 tensor_input = tensor_input.astype(np.float32, copy=False)
 
-            out = self.demucs.run(None, {input_name: tensor_input})[0]
+            out = session.run(None, {input_name: tensor_input})[0]
             if out.dtype != np.float32:
                 out = out.astype(np.float32)
             if out.ndim == 4 and out.shape[0] == 1:
@@ -2040,28 +2442,15 @@ class SeperateDemucs(SeperateAttributes):
             pad_right = segment_size - num_samples - pad_left
             padded_mix = np.pad(mix_norm, ((0, 0), (pad_left, pad_right)), mode='constant')
 
-            if hasattr(self, 'set_progress_bar') and callable(self.set_progress_bar):
-                try:
-                    self.set_progress_bar(1, 1)
-                except TypeError:
-                    try:
-                        self.set_progress_bar(1.0)
-                    except Exception:
-                        pass
-                except Exception:
-                    pass
-
             out_chunk = _run_ort_chunk(padded_mix)
             sources = out_chunk[:, :, pad_left : pad_left + num_samples]
 
+            self.progress_value += 1
+            self._emit_demucs_onnx_progress(self.progress_value, _progress_total or 1)
+
         else:
             # Case B: Audio longer than 1 segment -> Overlap-add reconstruction
-            try:
-                overlap = float(getattr(self, 'overlap', 0.25))
-            except (ValueError, TypeError):
-                overlap = 0.25
-            if not (0.0 <= overlap < 1.0):
-                overlap = 0.25
+            overlap = self._get_demucs_overlap()
 
             stride = int(segment_size * (1.0 - overlap))
             if stride <= 0:
@@ -2084,24 +2473,17 @@ class SeperateDemucs(SeperateAttributes):
 
             starts = list(range(0, padded_length - segment_size + 1, stride))
             total_chunks = len(starts)
+            progress_total = _progress_total or total_chunks
 
-            for idx, start in enumerate(starts):
+            for start in starts:
                 chunk = padded_mix[:, start : start + segment_size]
                 out_chunk = _run_ort_chunk(chunk)
 
                 out_buffer[:, :, start : start + segment_size] += out_chunk * weight[np.newaxis, np.newaxis, :]
                 sum_weight[start : start + segment_size] += weight
 
-                if hasattr(self, 'set_progress_bar') and callable(self.set_progress_bar):
-                    try:
-                        self.set_progress_bar(idx + 1, total_chunks)
-                    except TypeError:
-                        try:
-                            self.set_progress_bar((idx + 1) / total_chunks)
-                        except Exception:
-                            pass
-                    except Exception:
-                        pass
+                self.progress_value += 1
+                self._emit_demucs_onnx_progress(self.progress_value, progress_total)
 
             sum_weight_safe = np.maximum(sum_weight, 1e-8)
             out_buffer = out_buffer / sum_weight_safe[np.newaxis, np.newaxis, :]
@@ -2198,6 +2580,8 @@ class SeperateDemucs(SeperateAttributes):
             or getattr(self, 'model_format', None) in ('onnx', 'yaml')
         )
         if is_onnx:
+            if self._should_use_demucs_bag_onnx():
+                return self._demix_demucs_bag_onnx(mix)
             return self._demix_demucs_onnx(mix)
         else:
             return self._demix_demucs_legacy(mix)
@@ -2222,7 +2606,8 @@ class SeperateVR(SeperateAttributes):
 
             precision = getattr(self.model_data, 'model_precision', MODEL_PRECISION_DEFAULT)
             policy = SmartPrecisionPolicy(precision)
-            self.model_run = MODEL_CACHE.get_model(self.model_path, precision_mode=precision)
+            cache_device_key = self._get_cache_device_key()
+            self.model_run = MODEL_CACHE.get_model(self.model_path, precision_mode=precision, device_key=cache_device_key)
             if self.model_run is None:
                 if nn_arch_size in vr_5_1_models or self.is_vr_51_model:
                     self.model_run = nets_new.CascadedNet(self.mp.param['bins'] * 2, 
@@ -2236,7 +2621,7 @@ class SeperateVR(SeperateAttributes):
                 self.model_run.load_state_dict(torch.load(self.model_path, map_location=cpu)) 
                 self.model_run = policy.cast_model(self.model_run)
                 self.model_run.to(device) 
-                MODEL_CACHE.set_model(self.model_path, self.model_run, size_bytes=os.path.getsize(self.model_path), precision_mode=precision)
+                MODEL_CACHE.set_model(self.model_path, self.model_run, size_bytes=os.path.getsize(self.model_path), precision_mode=precision, device_key=cache_device_key)
 
             policy.diagnose(self.model_run, 'PyTorch-VR', execution_provider=str(getattr(self, 'run_type', '')))
 

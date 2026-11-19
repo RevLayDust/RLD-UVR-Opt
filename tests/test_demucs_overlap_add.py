@@ -1,5 +1,5 @@
 """
-Standalone Adversarial Challenge & Stress-Test Harness for Demucs ONNX Runtime Core Engine (Milestone M2).
+Overlap-add audio reconstruction and DSP test suite for the Demucs ONNX Runtime core engine.
 
 Focus Areas:
 1. Multi-chunk audio: Audio spanning multiple segments (15s, 30s) across different overlap values (0.1, 0.25, 0.5)
@@ -10,11 +10,6 @@ Focus Areas:
    verifying zero-division protection produces zero NaNs or Infs.
 4. Stem permutation: Verifying output stem index 0 is Bass and index 1 is Drums conforming to DEMUCS_4_SOURCE_MAPPER.
 5. Reconstruction fidelity of triangular crossfade windowing on constant and synthetic signals.
-
-Invariants:
-- Zero git commits.
-- Zero Tkinter imports anywhere.
-- Pure English code comments.
 """
 
 import os
@@ -104,9 +99,9 @@ class MockPermutationDiagnosticSession:
 
 class TestDemucsM2AdversarialMultiChunk(unittest.TestCase):
     """
-    Adversarial Challenge 1: Multi-chunk audio spanning multiple segments
-    under varying overlap parameters (0.1, 0.25, 0.5) to confirm overlap-add
-    continuity, finite values, and absence of clipping or boundary artifacts.
+    Multi-chunk audio spanning multiple segments under varying overlap parameters
+    (0.1, 0.25, 0.5) to confirm overlap-add continuity, finite values, and absence
+    of clipping or boundary artifacts.
     """
 
     @classmethod
@@ -219,7 +214,7 @@ class TestDemucsM2AdversarialMultiChunk(unittest.TestCase):
 
 class TestDemucsM2AdversarialShortAudio(unittest.TestCase):
     """
-    Adversarial Challenge 2: Extreme short audio shorter than segment length (343980 samples).
+    Short audio segments shorter than model segment length (343980 samples).
     Tests symmetrical center padding, center trimming, and exact shape preservation.
     """
 
@@ -290,7 +285,7 @@ class TestDemucsM2AdversarialShortAudio(unittest.TestCase):
 
 class TestDemucsM2AdversarialZeroSignalAndDC(unittest.TestCase):
     """
-    Adversarial Challenge 3: Zero-signal silence and constant DC offsets.
+    Zero-signal silence and constant DC offsets.
     Verifies that zero-variance inputs never cause division-by-zero NaNs or Infs.
     """
 
@@ -344,7 +339,7 @@ class TestDemucsM2AdversarialZeroSignalAndDC(unittest.TestCase):
 
 class TestDemucsM2AdversarialStemPermutation(unittest.TestCase):
     """
-    Adversarial Challenge 4: Canonical stem permutation.
+    Canonical stem permutation tests.
     Verifies that output stem index 0 is Bass, index 1 is Drums, index 2 is Other,
     and index 3 is Vocals conforming strictly to DEMUCS_4_SOURCE_MAPPER.
     """
@@ -407,8 +402,8 @@ class TestDemucsM2AdversarialStemPermutation(unittest.TestCase):
 
 class TestDemucsM2AdversarialTriangularCrossfadeFidelity(unittest.TestCase):
     """
-    Adversarial Challenge 5: Reconstruction fidelity of triangular crossfade windowing.
-    Stress-tests mathematical partition of unity and reconstruction on constant, linear,
+    Reconstruction fidelity of triangular crossfade windowing.
+    Tests mathematical partition of unity and reconstruction on constant, linear,
     and synthetic multi-frequency signals across various overlap ratios.
     """
 

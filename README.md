@@ -89,10 +89,7 @@ The installer then launches the project's setup script automatically and takes c
      * `CUDAExecutionProvider` — default and stable baseline for all supported NVIDIA GPUs (RTX 20 series / Turing and newer).
      * `NvTensorRTRTXExecutionProvider` — experimental and faster. Requires **NVIDIA RTX 30 series (Ampere) or newer**. It is only listed if you chose the **TensorRT-RTX EP** option in the installer and your GPU meets the hardware requirement (Turing / RTX 20 series users should select `CUDAExecutionProvider`).
    * If your installation only supports `CPUExecutionProvider`, both **GPU Device** and **Execution Provider** are hidden and disabled.
-
-   > [!IMPORTANT]
-   > **You MUST restart UVR every time you change the Execution Provider and GPU Conversions.** The provider is applied when UVR starts, so a change made while UVR is running does not take effect until you restart. Use the **Restart Application** button in the settings menu, or close and re-open UVR.
-
+> [!IMPORTANT] **You MUST restart UVR every time you change the Execution Provider.** The provider is applied when UVR starts, so a change made while UVR is running does not take effect until you restart. Use the **Restart Application** button in the settings menu, or close and re-open UVR.
 4. Go back to the main menu, then enable **GPU Conversions**.
 5. Re-open UVR.
 6. Done! You can now start using it!

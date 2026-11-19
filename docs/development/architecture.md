@@ -134,9 +134,10 @@ To ensure testability and headless execution:
    - Progress reporting uses standard callbacks: `write_progress(value: float, message: str)`.
 
 2. **In-Memory Model Caching**:
-   - `separate.py` maintains an in-memory resident cache (`ModelCache`) to avoid reloading heavy ONNX graphs when running repeated chunks or identical models across tracks.
-   - Cache keys consist of `(model_path, precision, device)`. If precision or device changes, the cache evicts previous handles safely to prevent VRAM fragmentation.
+   - `separate.py` maintains an in-memory resident cache (`ModelCacheManager` / `MODEL_CACHE`) with `max_cached_models=1` to avoid reloading heavy models when running repeated chunks or identical models across tracks.
+   - Cache entries track `(normalized_path, precision_mode, device_key)`, where `device_key` encodes the active compute device and requested Execution Provider ladder (`"cpu|CPUExecutionProvider"` vs `"cuda|...->..."`). Toggling GPU Conversion, switching Execution Providers, changing GPU device index, changing precision, or changing model triggers immediate eviction of the previous handle.
 
 3. **In-Memory FP16 Downcasting**:
-   - When Performance (FP16) mode is enabled on FP32 models, `onnxconverter_common.convert_float_to_float16` converts graphs entirely in system memory.
+   - When Performance (FP16) mode is enabled on supported FP32 MDX-Net ONNX models, `onnxconverter_common.convert_float_to_float16` converts graphs entirely in system memory.
    - Converted bytes are passed directly to `ort.InferenceSession` as an in-memory byte buffer without writing temporary `.fp16.onnx` files to disk.
+   - Demucs ONNX models (`ONNX-Demucs`) automatically remain in FP32 because in-memory FP16 graph conversion produces converter errors or numerically unstable NaN outputs.

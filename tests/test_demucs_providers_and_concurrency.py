@@ -1,12 +1,8 @@
 """
-Adversarial challenge test suite for Milestone 1:
+Test suite for Demucs ONNX Execution Providers and cache concurrency:
 1. Demucs Execution Provider (EP) ladder behavior (CPU, GPU/CUDA, fallback transparency, TRT-RTX ladder).
 2. Concurrency and thread safety of MODEL_CACHE under multi-stem YAML ensemble switching.
 3. Backward compatibility verification for MDX and VR separator classes.
-
-Constraints:
-- Pure English code comments.
-- Zero Tkinter imports anywhere in test files.
 """
 
 import os

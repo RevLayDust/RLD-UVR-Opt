@@ -4,6 +4,7 @@ import traceback
 CUDA_MEMORY_ERROR = "CUDA out of memory"
 CUDA_RUNTIME_ERROR = "CUDNN error executing cudnnSetTensorNdDescriptor"
 DEMUCS_MODEL_MISSING_ERROR = "is neither a single pre-trained model or a bag of models."
+DEMUCS_ONNX_MISSING_ERROR = "Demucs ONNX model file is missing"
 ENSEMBLE_MISSING_MODEL_ERROR = "local variable \'enseExport\' referenced before assignment"
 FFMPEG_MISSING_ERROR = """audioread\__init__.py", line 116, in audio_open"""
 FILE_MISSING_ERROR = "FileNotFoundError"
@@ -32,6 +33,9 @@ ERROR_MAPPER = {
     DEMUCS_MODEL_MISSING_ERROR:
                         ('The selected Demucs model is missing. ' + 
                         'Please download the model or make sure it is in the correct directory.'),
+    DEMUCS_ONNX_MISSING_ERROR:
+                        ('The selected Demucs ONNX model weights (.onnx) could not be found.\n\n' +
+                        'Please verify that the required .onnx model files exist inside models/Demucs_Models/v3_v4_repo/ and try again.'),
     ENSEMBLE_MISSING_MODEL_ERROR:
                         ('The application was unable to locate a model you selected for this ensemble.\n\n' + 
                         'Please do the following to use all compatible models:\n\n1. Navigate to the \"Updates\" tab in the Help Guide.\n2. Download and install the model expansion pack.\n3. Then try again.\n\n' + 

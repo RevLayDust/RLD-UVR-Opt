@@ -47,6 +47,7 @@ from pathlib  import Path
 from separate import (
     SeperateDemucs, SeperateMDX, SeperateMDXC, SeperateVR,  # Model-related
     save_format, clear_gpu_cache,  # Utility functions
+    discover_demucs_onnx_entries, resolve_demucs_display_to_path,  # Demucs ONNX model discovery
     cuda_available, mps_available, #directml_available,
 )
 from playsound import playsound
@@ -558,6 +559,8 @@ class ModelData():
             self.is_secondary_stem_only = root.is_secondary_stem_only_var.get() if self.is_ensemble_mode else root.is_secondary_stem_only_Demucs_var.get()
             self.get_demucs_model_data()
             self.get_demucs_model_path()
+            if not getattr(self, '_demucs_path_valid', True):
+                self.model_status = False
             
         if self.model_status:
             self.model_basename = os.path.splitext(os.path.basename(self.model_path))[0]
@@ -656,16 +659,15 @@ class ModelData():
         self.mixer_path = os.path.join(MDX_MODELS_DIR, f"mixer_val.ckpt")
     
     def get_demucs_model_path(self):
-        
-        demucs_newer = self.demucs_version in {DEMUCS_V3, DEMUCS_V4}
-        demucs_model_dir = DEMUCS_NEWER_REPO_DIR if demucs_newer else DEMUCS_MODELS_DIR
-        
-        for file_name, chosen_model in root.demucs_name_select_MAPPER.items():
-            if self.model_name == chosen_model:
-                self.model_path = os.path.join(demucs_model_dir, file_name)
-                break
-        else:
-            self.model_path = os.path.join(DEMUCS_NEWER_REPO_DIR, f'{self.model_name}.yaml')
+        resolved_path, is_valid = resolve_demucs_display_to_path(
+            self.model_name,
+            DEMUCS_NEWER_REPO_DIR,
+            DEMUCS_MODELS_DIR,
+            name_mapper=getattr(root, 'demucs_name_select_MAPPER', None),
+            discovered_entries=getattr(root, 'demucs_onnx_path_MAPPER', None),
+        )
+        self.model_path = resolved_path
+        self._demucs_path_valid = is_valid
 
     def get_demucs_model_data(self):
 
@@ -1457,6 +1459,7 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
         self.mdx_hash_MAPPER = load_model_hash_data(MDX_HASH_JSON)
         self.mdx_name_select_MAPPER = load_model_hash_data(MDX_MODEL_NAME_SELECT)
         self.demucs_name_select_MAPPER = load_model_hash_data(DEMUCS_MODEL_NAME_SELECT)
+        self.demucs_onnx_path_MAPPER = {}
         self.is_gpu_available = is_gpu_available
         self.is_process_stopped = False
         self.inputs_from_dir = []
@@ -3628,18 +3631,26 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
         demucs_title_Label = self.menu_title_LABEL_SET(demucs_frame, ADVANCED_DEMUCS_OPTIONS_TEXT)
         demucs_title_Label.grid(pady=MENU_PADDING_2)
         
-        if not self.chosen_process_method_var.get() == DEMUCS_ARCH_TYPE:
+        selected_demucs = self.demucs_model_var.get()
+        is_onnx_demucs_mode = (
+            self.chosen_process_method_var.get() == DEMUCS_ARCH_TYPE
+            and (selected_demucs == CHOOSE_MODEL or '(ONNX)' in selected_demucs or selected_demucs.lower().endswith('.onnx'))
+        )
+
+        # Hide Segment, Shifts, and Split Mode when running ONNX Demucs models (not used by ORT backend)
+        if not self.chosen_process_method_var.get() == DEMUCS_ARCH_TYPE and not is_onnx_demucs_mode:
             segment_Label = self.menu_sub_LABEL_SET(demucs_frame, SEGMENTS_TEXT)
             segment_Label.grid(pady=MENU_PADDING_2)
             segment_Option = ComboBoxEditableMenu(demucs_frame, values=DEMUCS_SEGMENTS, width=MENU_COMBOBOX_WIDTH, textvariable=self.segment_var, pattern=REG_SEGMENTS, default=DEMUCS_SEGMENTS)#
             segment_Option.grid()
             self.help_hints(segment_Label, text=SEGMENT_HELP)
         
-        self.shifts_Label = self.menu_sub_LABEL_SET(demucs_frame, SHIFTS_TEXT)
-        self.shifts_Label.grid(pady=MENU_PADDING_1)
-        self.shifts_Option = ComboBoxEditableMenu(demucs_frame, values=DEMUCS_SHIFTS, width=MENU_COMBOBOX_WIDTH, textvariable=self.shifts_var, pattern=REG_SHIFTS, default=DEMUCS_SHIFTS[2])#
-        self.shifts_Option.grid(pady=MENU_PADDING_1)
-        self.help_hints(self.shifts_Label, text=SHIFTS_HELP)
+        if not is_onnx_demucs_mode:
+            self.shifts_Label = self.menu_sub_LABEL_SET(demucs_frame, SHIFTS_TEXT)
+            self.shifts_Label.grid(pady=MENU_PADDING_1)
+            self.shifts_Option = ComboBoxEditableMenu(demucs_frame, values=DEMUCS_SHIFTS, width=MENU_COMBOBOX_WIDTH, textvariable=self.shifts_var, pattern=REG_SHIFTS, default=DEMUCS_SHIFTS[2])#
+            self.shifts_Option.grid(pady=MENU_PADDING_1)
+            self.help_hints(self.shifts_Label, text=SHIFTS_HELP)
 
         self.overlap_Label = self.menu_sub_LABEL_SET(demucs_frame, OVERLAP_TEXT)
         self.overlap_Label.grid(pady=MENU_PADDING_1)
@@ -3653,9 +3664,10 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
         pitch_shift_Option.grid(pady=MENU_PADDING_1)
         self.help_hints(pitch_shift_Label, text=PITCH_SHIFT_HELP)
 
-        self.is_split_mode_Option = ttk.Checkbutton(demucs_frame, text=SPLIT_MODE_TEXT, width=DEMUCS_CHECKBOXS_WIDTH, variable=self.is_split_mode_var) 
-        self.is_split_mode_Option.grid()
-        self.help_hints(self.is_split_mode_Option, text=IS_SPLIT_MODE_HELP)
+        if not is_onnx_demucs_mode:
+            self.is_split_mode_Option = ttk.Checkbutton(demucs_frame, text=SPLIT_MODE_TEXT, width=DEMUCS_CHECKBOXS_WIDTH, variable=self.is_split_mode_var) 
+            self.is_split_mode_Option.grid()
+            self.help_hints(self.is_split_mode_Option, text=IS_SPLIT_MODE_HELP)
         
         self.is_demucs_combine_stems_Option = ttk.Checkbutton(demucs_frame, text=COMBINE_STEMS_TEXT, width=DEMUCS_CHECKBOXS_WIDTH, variable=self.is_demucs_combine_stems_var) 
         self.is_demucs_combine_stems_Option.grid()
@@ -5697,36 +5709,54 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
         
         new_vr_models = self.get_files_from_dir(VR_MODELS_DIR, PTH)
         new_mdx_models = self.get_files_from_dir(MDX_MODELS_DIR, (ONNX, CKPT), is_mdxnet=True)
-        new_demucs_models = self.get_files_from_dir(DEMUCS_MODELS_DIR, (CKPT, '.gz', '.th')) + self.get_files_from_dir(DEMUCS_NEWER_REPO_DIR, YAML)
+        demucs_onnx_entries = discover_demucs_onnx_entries(DEMUCS_NEWER_REPO_DIR, DEMUCS_MODELS_DIR)
+        new_demucs_models = tuple(demucs_onnx_entries.keys())
+        new_demucs_dir_state = tuple(
+            sorted(
+                f for d in (DEMUCS_NEWER_REPO_DIR, DEMUCS_MODELS_DIR)
+                if os.path.isdir(d)
+                for f in os.listdir(d)
+            )
+        )
         new_ensembles_found = self.get_files_from_dir(ENSEMBLE_CACHE_DIR, JSON)
         new_settings_found = self.get_files_from_dir(SETTINGS_CACHE_DIR, JSON)
-        new_models_found = new_vr_models + new_mdx_models + new_demucs_models
+        new_models_found = (new_vr_models, new_mdx_models, new_demucs_models, new_demucs_dir_state)
         is_online = self.is_online_model_menu
         
         def loop_directories(option_menu:ComboBoxMenu, option_var, model_list, model_type, name_mapper=None):
             current_selection = option_menu.get()
-            option_list = [fix_name(file_name, name_mapper) for file_name in model_list] if name_mapper else model_list
+            option_list = [fix_name(file_name, name_mapper) for file_name in model_list] if name_mapper else list(model_list)
             sorted_options = natsort.natsorted(option_list)
             option_list_option_menu = sorted_options + [OPT_SEPARATOR, DOWNLOAD_MORE] if self.is_online else sorted_options
             
             if not option_list and self.is_online:
                 option_list_option_menu = [option for option in option_list_option_menu if option != OPT_SEPARATOR]
             
+            if (
+                model_type == DEMUCS_ARCH_TYPE
+                and current_selection not in (CHOOSE_MODEL, DOWNLOAD_MORE, OPT_SEPARATOR, '')
+                and current_selection not in sorted_options
+            ):
+                current_selection = CHOOSE_MODEL
+                option_var.set(CHOOSE_MODEL)
+
             option_menu['values'] = option_list_option_menu
             option_menu.set(current_selection)
             option_menu.update_dropdown_size(option_list, model_type)
             
-            if self.is_root_defined_var.get() and model_type == MDX_ARCH_TYPE and self.chosen_process_method_var.get() == MDX_ARCH_TYPE:
-                self.selection_action_models_sub(current_selection, model_type, option_var)
+            if self.is_root_defined_var.get() and self.chosen_process_method_var.get() == model_type:
+                if model_type in (MDX_ARCH_TYPE, DEMUCS_ARCH_TYPE):
+                    self.selection_action_models_sub(current_selection, model_type, option_var)
                 
             return tuple(f"{model_type}{ENSEMBLE_PARTITION}{model_name}" for model_name in sorted_options)
 
         if new_models_found != self.last_found_models or is_online != self.is_online:
             self.model_data_table = []
+            self.demucs_onnx_path_MAPPER = demucs_onnx_entries
             
             vr_model_list = loop_directories(self.vr_model_Option, self.vr_model_var, new_vr_models, VR_ARCH_TYPE, name_mapper=None)
             mdx_model_list = loop_directories(self.mdx_net_model_Option, self.mdx_net_model_var, new_mdx_models, MDX_ARCH_TYPE, name_mapper=self.mdx_name_select_MAPPER)
-            demucs_model_list = loop_directories(self.demucs_model_Option, self.demucs_model_var, new_demucs_models, DEMUCS_ARCH_TYPE, name_mapper=self.demucs_name_select_MAPPER)
+            demucs_model_list = loop_directories(self.demucs_model_Option, self.demucs_model_var, new_demucs_models, DEMUCS_ARCH_TYPE, name_mapper=None)
             
             self.ensemble_model_list = vr_model_list + mdx_model_list + demucs_model_list
             self.default_change_model_list = vr_model_list + mdx_model_list
@@ -5813,12 +5843,11 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
                           stem_save_options, 
                           no_ensemble_shared)
         elif process_method == DEMUCS_ARCH_TYPE:
+            # Segment size is baked into Demucs ONNX models; hide legacy Segment dropdown
             place_widgets(self.demucs_model_Label_place, 
                           self.demucs_model_Option_place, 
                           self.demucs_stems_Label_place, 
                           self.demucs_stems_Option_place, 
-                          self.segment_Label_place, 
-                          self.segment_Option_place, 
                           general_shared_buttons, 
                           stem_save_demucs_options, 
                           no_ensemble_shared)
@@ -6034,6 +6063,8 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
                 self.overlap_mdx_Label_place()
                 self.overlap_mdx_Option_place()
                 self.update_stem_checkbox_labels(PRIMARY_STEM, disable_boxes=True)
+            elif ai_type == DEMUCS_ARCH_TYPE:
+                self.update_stem_checkbox_labels(PRIMARY_STEM, demucs=True, disable_boxes=True)
         else:
             if ai_type == DEMUCS_ARCH_TYPE:
                 if not self.demucs_stems_var.get().lower() in model_data.demucs_source_list:
@@ -6993,7 +7024,11 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
             self.vr_drums_secondary_model_scale_var.set(loaded_setting['vr_drums_secondary_model_scale'])
         
         if process_method == DEMUCS_ARCH_TYPE or is_default_reset:
-            self.demucs_model_var.set(loaded_setting['demucs_model'])
+            saved_demucs_model = loaded_setting.get('demucs_model', CHOOSE_MODEL)
+            available_demucs_models = set(getattr(self, 'demucs_onnx_path_MAPPER', {}).keys())
+            if saved_demucs_model != CHOOSE_MODEL and saved_demucs_model not in available_demucs_models:
+                saved_demucs_model = CHOOSE_MODEL
+            self.demucs_model_var.set(saved_demucs_model)
             self.segment_var.set(loaded_setting['segment'])
             self.overlap_var.set(loaded_setting['overlap'])
             self.shifts_var.set(loaded_setting['shifts'])

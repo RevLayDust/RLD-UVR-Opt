@@ -1,15 +1,11 @@
 """
-Adversarial Stress Test Suite for Demucs ONNX Runtime Integration (Milestone M2).
+Runtime stability and callback contract test suite for Demucs ONNX Runtime integration.
 
 Focus Areas:
 1. Memory usage and leak verification across 10 sequential separations of synthetic audio.
 2. Headless execution verification: zero Tkinter presence, mock headless environment.
-3. Progress bar callback stress: None, deleted, 2-arg, 1-arg, raising TypeError/RuntimeError/Exception.
+3. Progress bar callback contract and resilience: None, deleted, 2-arg, 1-arg, raising TypeError/RuntimeError/Exception.
 4. Overlap-add audio chunking edge cases: non-standard input shapes, zero length, overlap parameter bounds.
-
-Constraints:
-- Pure English code comments.
-- Zero Tkinter imports anywhere in test files.
 """
 
 import gc
@@ -142,8 +138,7 @@ class TestDemucsMemoryStability(unittest.TestCase):
 
 class TestDemucsHeadlessExecution(unittest.TestCase):
     """
-    Adversarial verification of headless execution: zero Tkinter presence,
-    zero GUI display dependency.
+    Verifies headless execution without Tkinter or GUI display dependencies.
     """
 
     @classmethod
@@ -226,41 +221,47 @@ class TestDemucsProgressBarStress(unittest.TestCase):
 
     def test_progress_bar_two_arguments_monotonically_increasing(self):
         """
-        Verify 2-argument progress callback receives strictly valid, monotonically
-        increasing step and total numbers.
+        Verify 2-argument progress callback conforms to UVR's fraction contract
+        (step=0.1, inference_iterations in (0.0, 0.8]) so step + iterations never exceeds 1.0.
         """
         calls = []
 
-        def mock_callback(step, total):
-            calls.append((step, total))
+        def mock_callback(step, inference_iterations):
+            calls.append((step, inference_iterations))
 
         self.separator.set_progress_bar = mock_callback
 
         # Test A: Single chunk audio (<= 343980 samples)
         mix_short = generate_synthetic_stereo_sine(duration_sec=2.0)
-        output_short = self.separator.demix_demucs(mix_short)
+        _ = self.separator.demix_demucs(mix_short)
         self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0], (1, 1))
+        self.assertAlmostEqual(calls[0][0], 0.1, places=5)
+        self.assertAlmostEqual(calls[0][1], 0.8, places=5)
+        self.assertLessEqual(calls[0][0] + calls[0][1], 1.0)
+        self.assertEqual(self.separator.progress_value, 1)
 
         # Test B: Multi-chunk audio (> 343980 samples, e.g. 10 seconds = 441000 samples)
         calls.clear()
         mix_long = generate_synthetic_stereo_sine(duration_sec=10.0)
-        output_long = self.separator.demix_demucs(mix_long)
+        _ = self.separator.demix_demucs(mix_long)
 
         self.assertGreater(len(calls), 1)
-        prev_step = 0
-        total_steps = calls[0][1]
-        for step, total in calls:
-            self.assertEqual(total, total_steps)
-            self.assertGreaterEqual(step, prev_step, "Progress step did not increase monotonically!")
-            self.assertLessEqual(step, total, "Step exceeded total!")
-            prev_step = step
+        self.assertEqual(len(calls), self.separator.progress_value)
+        prev_total = 0.0
+        for step, inference_iterations in calls:
+            self.assertAlmostEqual(step, 0.1, places=5)
+            self.assertGreater(inference_iterations, 0.0)
+            self.assertLessEqual(inference_iterations, 0.8 + 1e-6)
+            combined = step + inference_iterations
+            self.assertGreaterEqual(combined, prev_total, "Progress fraction did not increase monotonically!")
+            self.assertLessEqual(combined, 1.0, "Combined fraction exceeded 1.0 (>100%)!")
+            prev_total = combined
 
-        self.assertEqual(calls[-1][0], total_steps, "Final step did not reach total!")
+        self.assertAlmostEqual(calls[-1][0] + calls[-1][1], 0.9, places=5)
 
     def test_progress_bar_single_argument_fallback(self):
         """
-        Verify fallback to 1-argument progress callback (float 0.0 to 1.0) when
+        Verify fallback to 1-argument progress callback (float in 0.1..0.9) when
         2-argument call raises TypeError.
         """
         calls = []
@@ -271,17 +272,18 @@ class TestDemucsProgressBarStress(unittest.TestCase):
         self.separator.set_progress_bar = single_arg_callback
 
         mix = generate_synthetic_stereo_sine(duration_sec=10.0)
-        output = self.separator.demix_demucs(mix)
+        _ = self.separator.demix_demucs(mix)
 
         self.assertGreater(len(calls), 1)
         prev_val = 0.0
         for val in calls:
             self.assertIsInstance(val, float)
             self.assertGreaterEqual(val, prev_val)
-            self.assertLessEqual(val, 1.0)
+            self.assertGreater(val, 0.1)
+            self.assertLessEqual(val, 0.9 + 1e-6)
             prev_val = val
 
-        self.assertAlmostEqual(calls[-1], 1.0, places=5)
+        self.assertAlmostEqual(calls[-1], 0.9, places=5)
 
     def test_progress_bar_raising_exception_does_not_crash(self):
         """

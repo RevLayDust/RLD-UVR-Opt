@@ -8,10 +8,6 @@ Covers:
 4. In-memory model caching via MODEL_CACHE (cache hits, precision isolation, eviction).
 5. Edge cases: audio shorter than segment length (343980 samples), zero-signal (silent) audio.
 6. Canonical stem output ordering conforming to DEMUCS_4_SOURCE_MAPPER (0: Bass, 1: Drums, 2: Other, 3: Vocals).
-
-Invariant constraints:
-- Zero Tkinter imports anywhere in test files.
-- Pure English code comments.
 """
 
 import os
@@ -264,7 +260,7 @@ def make_mock_process_data() -> dict:
 
 class TestDemucsONNXSessionCreation(unittest.TestCase):
     """
-    Tier 1 & Tier 3: Session Creation & Provider Negotiation.
+    Session Creation & Provider Negotiation.
     Verifies CPUExecutionProvider, CUDAExecutionProvider (if available/fallback),
     and provider inspection.
     """
@@ -340,7 +336,7 @@ class TestDemucsONNXSessionCreation(unittest.TestCase):
 
 class TestDemucsONNXModelCache(unittest.TestCase):
     """
-    Tier 1: In-Memory Model Caching (MODEL_CACHE).
+    In-Memory Model Caching (MODEL_CACHE).
     Verifies that loading the model twice reuses the cached session without re-instantiation.
     """
 
@@ -413,7 +409,7 @@ class TestDemucsONNXModelCache(unittest.TestCase):
 
 class TestDemucsONNXInferencePipeline(unittest.TestCase):
     """
-    Tier 1 & Tier 2: End-to-End Separation & Edge Cases.
+    End-to-End Separation & Edge Cases.
     Verifies:
     - 2-second synthetic stereo sine wave separation at 44.1 kHz.
     - Output array shape (4, 2, num_samples).
@@ -538,7 +534,7 @@ class TestDemucsONNXInferencePipeline(unittest.TestCase):
 
 class TestSeperateDemucsClassIntegration(unittest.TestCase):
     """
-    Tier 4: Synthetic application scenario & SeperateDemucs integration.
+    SeperateDemucs integration and decoupled execution tests.
     Verifies decoupled SeperateDemucs instantiation, session loading via seperate(), and headless execution.
     """
 
