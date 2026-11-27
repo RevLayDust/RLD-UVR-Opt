@@ -370,10 +370,7 @@ MANUAL_ENSEMBLE_OPTIONS = (MIN_SPEC, MAX_SPEC, AUDIO_AVERAGE, COMBINE_INPUTS)
 
 PROCESS_METHODS = (MDX_ARCH_TYPE, DEMUCS_ARCH_TYPE, AUDIO_TOOLS)
 
-DEMUCS_SEGMENTS = (DEF_OPT, '1', '5', '10', '15', '20', 
-                  '25', '30', '35', '40', '45', '50', 
-                  '55', '60', '65', '70', '75', '80', 
-                  '85', '90', '95', '100')
+DEMUCS_SEGMENTS = (DEF_OPT, '1', '2', '3', '4', '5', '6', '7', '7.8')
 
 DEMUCS_SHIFTS = (0, 1, 2, 3, 4, 5, 
                  6, 7, 8, 9, 10, 11, 
@@ -543,7 +540,7 @@ REG_THES_POSTPORCESS = r'\b^([0]([.][0-9]{0,6})?)$\b'
 REG_CHUNKS = r'\b^(200|1[0-9][0-9]|[1-9][0-9]?|Auto|Full)$\b'
 REG_CHUNKS_DEMUCS = r'\b^(200|1[0-9][0-9]|[1-9][0-9]?|Auto|Full)$\b'
 REG_MARGIN = r'\b^[0-9]*$\b'
-REG_SEGMENTS = r'\b^(200|1[0-9][0-9]|[1-9][0-9]?|Default)$\b'
+REG_SEGMENTS = r'^(Default|0\.[5-9][0-9]?|[1-9](\.[0-9]{1,2})?|[1-9][0-9](\.[0-9]{1,2})?|1[0-9]{2}(\.[0-9]{1,2})?|200(\.0{1,2})?)$'
 REG_SAVE_INPUT = r'\b^([a-zA-Z0-9 -]{0,25})$\b'
 REG_INPUT_STEM_NAME = r'^(Wind Inst|[a-zA-Z]{1,25})$'
 REG_SEMITONES = r'^-?(20\.00|[01]?\d(\.\d{1,2})?|20)$'
@@ -969,10 +966,14 @@ DEMUCS_STEMS_HELP = ('Select a stem for extraction with the chosen model:\n\n'
                      '• Other - Only the "other" stem.\n'
                      '• Bass - Only the "bass" stem.\n'
                      '• Drums - Only the "drums" stem.')
-SEGMENT_HELP = ('Adjust segments to manage RAM or V-RAM usage:\n\n'
-               '• Smaller sizes consume less resources.\n'
-               '• Bigger sizes consume more resources, but may provide better results.\n'
-               '• "Default" picks the optimal size.')
+SEGMENT_HELP = (
+    'Configure the Demucs chunk segment length (in seconds):\n\n'
+    '• "Default" uses the model\'s native segment length (7.8s for htdemucs ONNX).\n'
+    '• Values smaller than the native length use symmetric pad-and-crop windowing.\n'
+    '• Values larger than the ONNX input length are clamped to the model\'s native length.\n'
+    '• Note: With static-shape ONNX models, smaller segments change temporal context and overlap density '
+    'but do not reduce VRAM and require more chunks.'
+)
 
 ENSEMBLE_MAIN_STEM_HELP = (
     'Select the stem type for ensembling:\n\n'

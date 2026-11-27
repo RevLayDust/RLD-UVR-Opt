@@ -3637,8 +3637,9 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
             and (selected_demucs == CHOOSE_MODEL or '(ONNX)' in selected_demucs or selected_demucs.lower().endswith('.onnx'))
         )
 
-        # Hide Segment, Shifts, and Split Mode when running ONNX Demucs models (not used by ORT backend)
-        if not self.chosen_process_method_var.get() == DEMUCS_ARCH_TYPE and not is_onnx_demucs_mode:
+        # Hide Shifts and Split Mode when running ONNX Demucs models (not used by ORT backend);
+        # Segment remains available via symmetric pad-and-crop windowing.
+        if not self.chosen_process_method_var.get() == DEMUCS_ARCH_TYPE:
             segment_Label = self.menu_sub_LABEL_SET(demucs_frame, SEGMENTS_TEXT)
             segment_Label.grid(pady=MENU_PADDING_2)
             segment_Option = ComboBoxEditableMenu(demucs_frame, values=DEMUCS_SEGMENTS, width=MENU_COMBOBOX_WIDTH, textvariable=self.segment_var, pattern=REG_SEGMENTS, default=DEMUCS_SEGMENTS)#
@@ -5843,11 +5844,12 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
                           stem_save_options, 
                           no_ensemble_shared)
         elif process_method == DEMUCS_ARCH_TYPE:
-            # Segment size is baked into Demucs ONNX models; hide legacy Segment dropdown
             place_widgets(self.demucs_model_Label_place, 
                           self.demucs_model_Option_place, 
                           self.demucs_stems_Label_place, 
                           self.demucs_stems_Option_place, 
+                          self.segment_Label_place, 
+                          self.segment_Option_place, 
                           general_shared_buttons, 
                           stem_save_demucs_options, 
                           no_ensemble_shared)
