@@ -1677,24 +1677,15 @@ def _is_gpu_requested(run_type) -> bool:
     return False
 
 
-_DEMUCS_STEM_SUFFIXES = ('vocals', 'drums', 'bass', 'other')
-_DEMUCS_STEM_KEY_TO_UVR = {
-    'bass': BASS_STEM,
-    'drums': DRUM_STEM,
-    'other': OTHER_STEM,
-    'vocals': VOCAL_STEM,
-}
-
-
 def discover_demucs_onnx_entries(
     demucs_newer_dir: str,
     demucs_models_dir: str | None = None,
 ) -> dict[str, str]:
-    """Discover installed Demucs ONNX models/ensembles and map display labels to paths.
+    """Discover installed monolithic Demucs ONNX models and map display labels to paths.
 
-    Groups YAML configurations that have at least one backing ONNX weight file
-    under a single '<stem> (ONNX)' entry, hides YAML/legacy models without
-    installed ONNX weights, and surfaces standalone ungrouped '.onnx' files.
+    Surfaces every installed '.onnx' model as '<stem> (ONNX)' pointing directly to
+    its '.onnx' weights file, while ignoring orphan '.yaml' configs and legacy PyTorch
+    checkpoints that have no ONNX weights on disk.
     """
     entries: dict[str, str] = {}
     search_dirs: list[Path] = []
@@ -1711,11 +1702,6 @@ def discover_demucs_onnx_entries(
     if not search_dirs:
         return entries
 
-    # Collect all installed .onnx files keyed by lowercase filename and resolved path
-    onnx_by_lower_name: dict[str, str] = {}
-    all_onnx_files: list[Path] = []
-    yaml_files: list[Path] = []
-
     for directory in search_dirs:
         try:
             dir_entries = sorted(os.listdir(directory), key=lambda s: s.lower())
@@ -1725,47 +1711,9 @@ def discover_demucs_onnx_entries(
             fpath = directory / fname
             if not fpath.is_file():
                 continue
-            lower_fname = fname.lower()
-            if lower_fname.endswith('.onnx'):
-                all_onnx_files.append(fpath)
-                onnx_by_lower_name.setdefault(lower_fname, str(fpath))
-            elif lower_fname.endswith(('.yaml', '.yml')):
-                yaml_files.append(fpath)
-
-    consumed_onnx_norm_paths: set[str] = set()
-    stem_check_suffixes = ('vocals', 'drums', 'bass', 'other', 'guitar', 'piano')
-
-    # 1. Group YAML configurations only if backing ONNX weights actually exist on disk
-    for yaml_path in yaml_files:
-        stem_base = yaml_path.stem
-        lower_base = stem_base.lower()
-        backing_paths: list[str] = []
-
-        mono_key = f"{lower_base}.onnx"
-        if mono_key in onnx_by_lower_name:
-            backing_paths.append(onnx_by_lower_name[mono_key])
-
-        for stem_suffix in stem_check_suffixes:
-            stem_key = f"{lower_base}_{stem_suffix}.onnx"
-            if stem_key in onnx_by_lower_name:
-                backing_paths.append(onnx_by_lower_name[stem_key])
-
-        if not backing_paths:
-            # Skip YAML entries whose ONNX weights are not installed (avoid legacy fallback)
-            continue
-
-        label = f"{stem_base} (ONNX)"
-        entries.setdefault(label, str(yaml_path))
-        for bpath in backing_paths:
-            consumed_onnx_norm_paths.add(os.path.normcase(os.path.normpath(os.path.abspath(bpath))))
-
-    # 2. Surface any standalone ONNX files not already claimed by a YAML ensemble
-    for onnx_path in all_onnx_files:
-        norm_onnx = os.path.normcase(os.path.normpath(os.path.abspath(str(onnx_path))))
-        if norm_onnx in consumed_onnx_norm_paths:
-            continue
-        label = f"{onnx_path.stem} (ONNX)"
-        entries.setdefault(label, str(onnx_path))
+            if fname.lower().endswith('.onnx'):
+                label = f"{fpath.stem} (ONNX)"
+                entries.setdefault(label, str(fpath))
 
     return entries
 
@@ -1780,7 +1728,7 @@ def resolve_demucs_display_to_path(
     """Resolve a GUI Demucs dropdown name (or legacy name) to a backing file path.
 
     Returns (resolved_path, is_valid_on_disk). Orphan YAML files without
-    installed ONNX or legacy weights report is_valid_on_disk=False.
+    installed ONNX weights report is_valid_on_disk=False.
     """
     if not model_name or model_name in (CHOOSE_MODEL, NO_MODEL):
         return "", False
@@ -1800,7 +1748,7 @@ def resolve_demucs_display_to_path(
         path = discovered[onnx_label]
         return path, os.path.isfile(path)
 
-    # Check legacy name mapper (e.g. 'v4 | htdemucs_ft' -> 'htdemucs_ft.yaml')
+    # Check legacy name mapper (e.g. 'v4 | htdemucs' -> 'htdemucs.yaml' -> 'htdemucs (ONNX)')
     if name_mapper:
         for file_name, mapped_label in name_mapper.items():
             if model_name == mapped_label:
@@ -1832,15 +1780,15 @@ def resolve_demucs_display_to_path(
                 return candidate, False
 
     fallback_dir = demucs_newer_dir or demucs_models_dir or ""
-    return os.path.join(fallback_dir, f"{clean_name}.yaml"), False
+    return os.path.join(fallback_dir, f"{clean_name}.onnx"), False
 
 
 def resolve_demucs_model(model_path: str, primary_stem: str = None) -> tuple[str, str, dict[str, str]]:
-    """Resolve Demucs model path to an ONNX model file or detect legacy checkpoint format.
+    """Resolve Demucs model path to a monolithic ONNX model file or detect legacy checkpoint format.
 
     Args:
         model_path: Path to .onnx, .yaml, or legacy .th/.th.gz model.
-        primary_stem: Target primary stem (e.g. 'Vocals', 'Instrumental', 'Drums', etc.).
+        primary_stem: Retained for caller compatibility; monolithic Demucs ONNX models emit all stems in one pass.
 
     Returns:
         (resolved_file_path, model_format, stem_models_dict)
@@ -1877,7 +1825,7 @@ def resolve_demucs_model(model_path: str, primary_stem: str = None) -> tuple[str
                 seen.add(sdir)
                 search_dirs.append(sdir)
 
-    # 1. Direct .onnx model
+    # 1. Direct .onnx model (e.g. htdemucs.onnx)
     if lower_name.endswith('.onnx'):
         if path_obj.is_file():
             return str(path_obj.resolve()), 'onnx', {}
@@ -1891,35 +1839,16 @@ def resolve_demucs_model(model_path: str, primary_stem: str = None) -> tuple[str
                 return str(candidate.resolve()), 'onnx', {}
         return model_path_str, 'onnx', {}
 
-    # 2. .yaml / .yml configuration (e.g. htdemucs_ft.yaml)
+    # 2. .yaml / .yml configuration (e.g. htdemucs.yaml -> htdemucs.onnx)
     if lower_name.endswith(('.yaml', '.yml')):
         stem_base = path_obj.stem
-        stem_models: dict[str, str] = {}
-        for stem in ('vocals', 'drums', 'bass', 'other'):
-            stem_filename = f"{stem_base}_{stem}.onnx"
-            for sdir in search_dirs:
-                candidate = sdir / stem_filename
-                if candidate.is_file():
-                    stem_models[stem] = str(candidate.resolve())
-                    break
-
-        # Check if single monolithic .onnx exists for this yaml
         single_onnx = f"{stem_base}.onnx"
         for sdir in search_dirs:
             candidate = sdir / single_onnx
             if candidate.is_file():
-                return str(candidate.resolve()), 'yaml', stem_models
+                return str(candidate.resolve()), 'yaml', {}
 
-        if stem_models:
-            target_key = (primary_stem.lower() if primary_stem else 'vocals')
-            if target_key == 'instrumental':
-                target_key = 'vocals'
-            resolved_stem_file = stem_models.get(target_key)
-            if not resolved_stem_file:
-                resolved_stem_file = stem_models.get('vocals') or next(iter(stem_models.values()))
-            return resolved_stem_file, 'yaml', stem_models
-
-        # If no ONNX equivalents found for yaml, check if yaml itself exists
+        # If no monolithic ONNX weight exists for this yaml, fall back to legacy path
         if path_obj.is_file():
             return str(path_obj.resolve()), 'legacy', {}
         if not path_obj.is_absolute():
@@ -1939,12 +1868,11 @@ def resolve_demucs_model(model_path: str, primary_stem: str = None) -> tuple[str
         else:
             base_stem = file_name[:-3]
 
-        onnx_candidates = [f"{base_stem}.onnx", f"{base_stem}_vocals.onnx"]
-        for onnx_cand in onnx_candidates:
-            for sdir in search_dirs:
-                candidate = sdir / onnx_cand
-                if candidate.is_file():
-                    return str(candidate.resolve()), 'onnx', {}
+        onnx_candidate = f"{base_stem}.onnx"
+        for sdir in search_dirs:
+            candidate = sdir / onnx_candidate
+            if candidate.is_file():
+                return str(candidate.resolve()), 'onnx', {}
 
         if path_obj.is_file():
             return str(path_obj.resolve()), 'legacy', {}
@@ -1997,9 +1925,6 @@ class SeperateDemucs(SeperateAttributes):
             self.model_format = model_format
             self.resolved_model_path = resolved_path
             cache_device_key = self._get_cache_device_key()
-            self._demucs_precision = precision
-            self._demucs_policy = policy
-            self._demucs_device_key = cache_device_key
 
             if model_format in ('onnx', 'yaml'):
                 if not resolved_path or not os.path.isfile(resolved_path):
@@ -2255,136 +2180,63 @@ class SeperateDemucs(SeperateAttributes):
             overlap = 0.25
         return overlap
 
-    def _compute_demucs_chunk_count(self, num_samples: int, segment_size: int) -> int:
-        if num_samples <= segment_size:
-            return 1
-        overlap = self._get_demucs_overlap()
-        stride = int(segment_size * (1.0 - overlap))
-        if stride <= 0:
-            stride = segment_size
-        pad_right = (stride - ((num_samples - segment_size) % stride)) % stride
-        padded_length = num_samples + pad_right
-        return max(1, len(range(0, padded_length - segment_size + 1, stride)))
-
-    def _should_use_demucs_bag_onnx(self) -> bool:
-        """Return True when multi-stem ONNX models should be assembled using YAML bag semantics."""
-        if getattr(self, 'model_format', None) != 'yaml':
-            return False
-        stem_models = getattr(self, 'stem_models', None)
-        if not isinstance(stem_models, dict) or len(stem_models) <= 1:
-            return False
-
-        process_data = getattr(self, 'process_data', None)
-        is_ensemble_master = bool(isinstance(process_data, dict) and process_data.get('is_ensemble_master'))
-        list_all_models = getattr(self, 'list_all_models', None) or []
-        is_shared_cache_model = getattr(self, 'model_basename', None) and list_all_models.count(self.model_basename) > 1
-
-        return bool(
-            (getattr(self, 'demucs_stems', None) == ALL_STEMS and not is_ensemble_master)
-            or getattr(self, 'is_4_stem_ensemble', False)
-            or (getattr(self, 'is_demucs_combine_stems', False) and not getattr(self, 'is_primary_stem_only', False))
-            or (
-                getattr(self, 'is_demucs_pre_proc_model_inst_mix', False)
-                and getattr(self, 'pre_proc_model', None) is not None
-                and not getattr(self, 'is_4_stem_ensemble', False)
-            )
-            or (getattr(self, 'is_multi_stem_ensemble', False) and not getattr(self, 'is_secondary_model', False))
-            or is_shared_cache_model
-        )
-
-    def _get_or_load_demucs_onnx_session(self, model_file: str):
-        norm_target = os.path.normcase(os.path.normpath(os.path.abspath(model_file)))
-        resolved_current = getattr(self, 'resolved_model_path', None)
-        if (
-            resolved_current
-            and os.path.normcase(os.path.normpath(os.path.abspath(resolved_current))) == norm_target
-            and getattr(self, 'demucs', None) is not None
-            and hasattr(self.demucs, 'run')
-        ):
-            return self.demucs
-
-        precision = getattr(self, '_demucs_precision', getattr(self.model_data, 'model_precision', MODEL_PRECISION_DEFAULT))
-        policy = getattr(self, '_demucs_policy', None) or SmartPrecisionPolicy(precision)
-        device_key = getattr(self, '_demucs_device_key', None) or self._get_cache_device_key()
-
-        session = MODEL_CACHE.get_model(model_file, precision_mode=precision, device_key=device_key)
-        if session is None:
-            if not os.path.isfile(model_file):
-                raise FileNotFoundError(f"Demucs ONNX model file is missing: {model_file}")
-            session = create_onnx_session(model_file, self.run_type, policy, allow_fp16=False)
-            size_bytes = os.path.getsize(model_file)
-            MODEL_CACHE.set_model(model_file, session, size_bytes=size_bytes, precision_mode=precision, device_key=device_key)
-        return session
-
-    def _demix_demucs_bag_onnx(self, mix: np.ndarray) -> np.ndarray:
-        """Execute per-stem ONNX models sequentially according to htdemucs_ft YAML bag weights."""
-        stem_models = getattr(self, 'stem_models', {}) or {}
-        resolved_current = getattr(self, 'resolved_model_path', None)
-        norm_current = (
-            os.path.normcase(os.path.normpath(os.path.abspath(resolved_current)))
-            if resolved_current else None
-        )
-
-        # Order stems deterministically, prioritizing already-resident stem session to avoid redundant eviction
-        canonical_keys = [k for k in ('drums', 'bass', 'other', 'vocals') if k in stem_models]
-        ordered_items: list[tuple[str, str]] = []
-        remaining_items: list[tuple[str, str]] = []
-        for stem_key in canonical_keys:
-            stem_path = stem_models[stem_key]
-            norm_stem = os.path.normcase(os.path.normpath(os.path.abspath(stem_path)))
-            if norm_current and norm_stem == norm_current and not ordered_items:
-                ordered_items.append((stem_key, stem_path))
-            else:
-                remaining_items.append((stem_key, stem_path))
-        ordered_items.extend(remaining_items)
-
-        if not ordered_items:
-            return self._demix_demucs_onnx(mix)
-
-        # Estimate chunk count for smooth cumulative progress (0.1 -> 0.9 across all bag stems)
-        _, seg_size, _ = self._inspect_demucs_session_input(getattr(self, 'demucs', None))
-        num_samples = mix.shape[1] if isinstance(mix, np.ndarray) and mix.ndim == 2 and mix.shape[0] == 2 else (
-            mix.shape[0] if isinstance(mix, np.ndarray) and mix.ndim == 2 and mix.shape[1] == 2 else len(mix)
-        )
-        chunks_per_model = self._compute_demucs_chunk_count(num_samples, seg_size)
-        total_bag_steps = max(1, len(ordered_items) * chunks_per_model)
-        self.progress_value = 0
-
-        bag_sources = None
-        for stem_key, stem_path in ordered_items:
-            session = self._get_or_load_demucs_onnx_session(stem_path)
-            self.demucs = session
-            self.ort_session = session
-            stem_sources = self._demix_demucs_onnx(
-                mix,
-                _session=session,
-                _progress_total=total_bag_steps,
-                _reset_progress=False,
-            )
-            if bag_sources is None:
-                bag_sources = stem_sources.copy()
-            uvr_stem_name = _DEMUCS_STEM_KEY_TO_UVR.get(stem_key)
-            if uvr_stem_name and uvr_stem_name in DEMUCS_4_SOURCE_MAPPER:
-                ch_idx = DEMUCS_4_SOURCE_MAPPER[uvr_stem_name]
-                if ch_idx < stem_sources.shape[0]:
-                    bag_sources[ch_idx] = stem_sources[ch_idx]
-
-        return bag_sources if bag_sources is not None else np.zeros((4, 2, 0), dtype=np.float32)
-
-    def _demix_demucs_onnx(
+    def _resolve_demucs_onnx_segment_size(
         self,
-        mix: np.ndarray,
-        _session=None,
-        _progress_total: int | None = None,
-        _reset_progress: bool = True,
-    ) -> np.ndarray:
+        model_segment_size: int,
+        samplerate: int = 44100,
+        log: bool = False,
+    ) -> int:
+        """Resolve effective Demucs ONNX chunk length (in samples) clamped to model_segment_size.
+
+        Accepts 'Default'/None (native model length), seconds (e.g. '4', '7.8'),
+        or direct sample counts (>= 1000, e.g. 343980) for backward compatibility.
+        """
+        raw_segment = getattr(self, 'segment', DEFAULT)
+        if raw_segment is None:
+            return model_segment_size
+
+        raw_str = str(raw_segment).strip()
+        if not raw_str or raw_str.lower() == str(DEFAULT).lower():
+            return model_segment_size
+
+        try:
+            numeric_val = float(raw_str)
+        except (ValueError, TypeError):
+            return model_segment_size
+
+        if not math.isfinite(numeric_val) or numeric_val <= 0.0:
+            return model_segment_size
+
+        if numeric_val >= 1000.0:
+            requested_samples = int(round(numeric_val))
+        else:
+            requested_samples = int(round(numeric_val * samplerate))
+
+        if requested_samples > model_segment_size:
+            if log:
+                print(
+                    f"[DEMUCS-ONNX] Requested segment ({raw_str}) exceeds static ONNX input length "
+                    f"({model_segment_size} samples / {model_segment_size / samplerate:.2f}s); "
+                    f"clamping to {model_segment_size} samples."
+                )
+            return model_segment_size
+
+        effective_samples = max(1, requested_samples)
+        if log and effective_samples < model_segment_size:
+            print(
+                f"[DEMUCS-ONNX] Using pad-and-crop segment: {effective_samples} samples "
+                f"({effective_samples / samplerate:.2f}s) padded symmetrically to ONNX input length "
+                f"({model_segment_size} samples)."
+            )
+        return effective_samples
+
+    def _demix_demucs_onnx(self, mix: np.ndarray) -> np.ndarray:
         """
         Pure ONNX Runtime audio chunking, normalization, overlap-add, denormalization,
-        and canonical stem reordering inference pipeline.
+        and canonical stem reordering pipeline for monolithic Demucs ONNX models.
         """
-        if _reset_progress:
-            self.progress_value = 0
-        session = _session if _session is not None else self.demucs
+        self.progress_value = 0
+        session = self.demucs
 
         org_mix = mix
         sr_pitched = 44100
@@ -2407,7 +2259,14 @@ class SeperateDemucs(SeperateAttributes):
 
         num_samples = mix.shape[1]
         if num_samples == 0:
-            return np.zeros((4, 2, 0), dtype=np.float32)
+            num_stems_hint = 4
+            if hasattr(session, 'get_outputs') and callable(session.get_outputs):
+                outputs = session.get_outputs()
+                if outputs:
+                    out_shape = getattr(outputs[0], 'shape', None)
+                    if out_shape and len(out_shape) >= 2 and isinstance(out_shape[1], int) and out_shape[1] > 0:
+                        num_stems_hint = out_shape[1]
+            return np.zeros((num_stems_hint, 2, 0), dtype=np.float32)
 
         # 2. Whole-track Demucs normalization with zero-variance protection
         ref = mix.mean(0)
@@ -2417,12 +2276,13 @@ class SeperateDemucs(SeperateAttributes):
             std = 1e-8
         mix_norm = (mix - mean) / std
 
-        # 3. Model input inspection: segment size and precision
-        input_name, segment_size, is_fp16 = self._inspect_demucs_session_input(session)
+        # 3. Model input inspection: native ONNX segment size, user pad-and-crop segment, and precision
+        input_name, model_segment_size, is_fp16 = self._inspect_demucs_session_input(session)
+        chunk_size = self._resolve_demucs_onnx_segment_size(model_segment_size, log=True)
 
         def _run_ort_chunk(chunk_data: np.ndarray) -> np.ndarray:
-            """Run ONNX Runtime inference on a single (2, segment_size) chunk and return (4, 2, segment_size)."""
-            tensor_input = chunk_data[np.newaxis, :, :]  # Shape: (1, 2, segment_size)
+            """Run ONNX Runtime inference on a single (2, model_segment_size) chunk and return (S, 2, model_segment_size)."""
+            tensor_input = chunk_data[np.newaxis, :, :]  # Shape: (1, 2, model_segment_size)
             if is_fp16:
                 tensor_input = tensor_input.astype(np.float16)
             else:
@@ -2433,57 +2293,68 @@ class SeperateDemucs(SeperateAttributes):
                 out = out.astype(np.float32)
             if out.ndim == 4 and out.shape[0] == 1:
                 out = out[0]
-            return out  # Shape: (4, 2, segment_size)
+            return out  # Shape: (num_stems, 2, model_segment_size)
+
+        def _run_ort_padded_chunk(chunk_data: np.ndarray) -> np.ndarray:
+            """Symmetrically pad a (2, L) chunk to model_segment_size, infer via ORT, and crop back to (S, 2, L)."""
+            chunk_len = chunk_data.shape[-1]
+            if chunk_len == model_segment_size:
+                return _run_ort_chunk(chunk_data)
+            pad_left = (model_segment_size - chunk_len) // 2
+            pad_right = model_segment_size - chunk_len - pad_left
+            padded_chunk = np.pad(chunk_data, ((0, 0), (pad_left, pad_right)), mode='constant')
+            out_padded = _run_ort_chunk(padded_chunk)
+            return out_padded[:, :, pad_left : pad_left + chunk_len]
 
         # 4. Chunking and Inference
-        if num_samples <= segment_size:
-            # Case A: Audio shorter than or equal to 1 segment -> Symmetrical center padding
-            pad_left = (segment_size - num_samples) // 2
-            pad_right = segment_size - num_samples - pad_left
-            padded_mix = np.pad(mix_norm, ((0, 0), (pad_left, pad_right)), mode='constant')
+        if num_samples <= chunk_size:
+            # Case A: Audio shorter than or equal to 1 effective segment -> Symmetrical center padding
+            sources = _run_ort_padded_chunk(mix_norm)
 
-            out_chunk = _run_ort_chunk(padded_mix)
-            sources = out_chunk[:, :, pad_left : pad_left + num_samples]
-
-            self.progress_value += 1
-            self._emit_demucs_onnx_progress(self.progress_value, _progress_total or 1)
+            self.progress_value = 1
+            self._emit_demucs_onnx_progress(1, 1)
 
         else:
-            # Case B: Audio longer than 1 segment -> Overlap-add reconstruction
+            # Case B: Audio longer than 1 effective segment -> Overlap-add reconstruction with pad-and-crop
             overlap = self._get_demucs_overlap()
 
-            stride = int(segment_size * (1.0 - overlap))
+            stride = int(chunk_size * (1.0 - overlap))
             if stride <= 0:
-                stride = segment_size
+                stride = max(1, chunk_size)
 
-            pad_right = (stride - ((num_samples - segment_size) % stride)) % stride
+            pad_right = (stride - ((num_samples - chunk_size) % stride)) % stride
             padded_mix = np.pad(mix_norm, ((0, 0), (0, pad_right)), mode='constant')
             padded_length = padded_mix.shape[-1]
 
-            # Symmetrical triangular crossfade window
-            half = segment_size // 2
-            weight = np.concatenate([
-                np.arange(1, half + 1, dtype=np.float32),
-                np.arange(segment_size - half, 0, -1, dtype=np.float32)
-            ])
-            weight = weight / float(weight.max())
+            # Symmetrical triangular crossfade window over effective chunk_size
+            if chunk_size == 1:
+                weight = np.ones((1,), dtype=np.float32)
+            else:
+                half = chunk_size // 2
+                weight = np.concatenate([
+                    np.arange(1, half + 1, dtype=np.float32),
+                    np.arange(chunk_size - half, 0, -1, dtype=np.float32)
+                ])
+                weight = weight / float(weight.max())
 
-            out_buffer = np.zeros((4, 2, padded_length), dtype=np.float32)
+            out_buffer = None
             sum_weight = np.zeros((padded_length,), dtype=np.float32)
 
-            starts = list(range(0, padded_length - segment_size + 1, stride))
+            starts = list(range(0, padded_length - chunk_size + 1, stride))
             total_chunks = len(starts)
-            progress_total = _progress_total or total_chunks
 
             for start in starts:
-                chunk = padded_mix[:, start : start + segment_size]
-                out_chunk = _run_ort_chunk(chunk)
+                chunk = padded_mix[:, start : start + chunk_size]
+                out_chunk = _run_ort_padded_chunk(chunk)
 
-                out_buffer[:, :, start : start + segment_size] += out_chunk * weight[np.newaxis, np.newaxis, :]
-                sum_weight[start : start + segment_size] += weight
+                if out_buffer is None:
+                    out_buffer = np.zeros((out_chunk.shape[0], 2, padded_length), dtype=np.float32)
+
+                out_buffer[:, :, start : start + chunk_size] += out_chunk * weight[np.newaxis, np.newaxis, :]
+                sum_weight[start : start + chunk_size] += weight
 
                 self.progress_value += 1
-                self._emit_demucs_onnx_progress(self.progress_value, progress_total)
+                self._emit_demucs_onnx_progress(self.progress_value, total_chunks)
 
             sum_weight_safe = np.maximum(sum_weight, 1e-8)
             out_buffer = out_buffer / sum_weight_safe[np.newaxis, np.newaxis, :]
@@ -2492,8 +2363,8 @@ class SeperateDemucs(SeperateAttributes):
         # 5. Denormalize: invert whole-track normalization
         sources = sources * std + mean
 
-        # 6. Canonical stem permutation: map Demucs native [drums, bass, other, vocals]
-        # to UVR DEMUCS_4_SOURCE_MAPPER [bass, drums, other, vocals]
+        # 6. Canonical stem permutation: map Demucs native [drums, bass, other, vocals(, guitar, piano)]
+        # to UVR DEMUCS_4/6_SOURCE_MAPPER [bass, drums, other, vocals(, guitar, piano)]
         if sources.shape[0] >= 2:
             sources[[0, 1]] = sources[[1, 0]]
 
@@ -2580,11 +2451,8 @@ class SeperateDemucs(SeperateAttributes):
             or getattr(self, 'model_format', None) in ('onnx', 'yaml')
         )
         if is_onnx:
-            if self._should_use_demucs_bag_onnx():
-                return self._demix_demucs_bag_onnx(mix)
             return self._demix_demucs_onnx(mix)
-        else:
-            return self._demix_demucs_legacy(mix)
+        return self._demix_demucs_legacy(mix)
 
 class SeperateVR(SeperateAttributes):        
 
