@@ -35,15 +35,15 @@ from tests.test_demucs_onnx import MockModelData, make_mock_process_data
 
 class AdversarialMultiStemCacheStressTest(unittest.TestCase):
     """
-    Adversarially tests multi-stem caching isolation and cache switching behavior
-    under rapid alternation across 4 stems: Vocals, Drums, Bass, Other.
+    Tests monolithic Demucs ONNX caching behavior under rapid stem alternation
+    across all 4 stems: Vocals, Drums, Bass, Other.
     """
 
     def setUp(self):
         MODEL_CACHE.clear_all()
-        self.yaml_path = os.path.join("models", "Demucs_Models", "v3_v4_repo", "htdemucs_ft.yaml")
+        self.yaml_path = os.path.join("models", "Demucs_Models", "v3_v4_repo", "htdemucs.yaml")
         if not os.path.isfile(self.yaml_path):
-            self.skipTest(f"Ensemble configuration {self.yaml_path} not found.")
+            self.skipTest(f"Configuration {self.yaml_path} not found.")
 
         self.orig_prepare_mix = separate.prepare_mix
         separate.prepare_mix = lambda p: np.zeros((2, 1000), dtype=np.float32)
@@ -64,14 +64,11 @@ class AdversarialMultiStemCacheStressTest(unittest.TestCase):
     def test_rapid_alternation_across_all_four_stems(self):
         """
         Rapidly alternates across Vocals, Drums, Bass, Other across 3 full cycles (12 separations).
-        Ensures:
-        1. When switching stems, distinct sessions are loaded (no cross-stem cache collision).
-        2. Session points to the respective stem ONNX file.
-        3. Resident session is properly swapped without session corruption.
+        Ensures monolithic htdemucs.onnx serves every stem from one resident cached session
+        with zero session eviction or reload thrashing.
         """
         stems = ["Vocals", "Drums", "Bass", "Other"]
-        previous_session = None
-        previous_stem = None
+        resident_session = None
 
         for cycle in range(3):
             for stem in stems:
@@ -79,19 +76,18 @@ class AdversarialMultiStemCacheStressTest(unittest.TestCase):
                 current_session = sep.demucs
                 self.assertIsNotNone(current_session, f"Cycle {cycle}, Stem {stem}: demucs session is None!")
                 self.assertTrue(
-                    sep.resolved_model_path.lower().endswith(f"htdemucs_ft_{stem.lower()}.onnx"),
-                    f"Resolved path '{sep.resolved_model_path}' does not match stem '{stem}'",
+                    sep.resolved_model_path.lower().endswith("htdemucs.onnx"),
+                    f"Resolved path '{sep.resolved_model_path}' does not point to monolithic htdemucs.onnx",
                 )
 
-                if previous_session is not None and previous_stem != stem:
-                    self.assertIsNot(
+                if resident_session is None:
+                    resident_session = current_session
+                else:
+                    self.assertIs(
                         current_session,
-                        previous_session,
-                        f"Cycle {cycle}: Cache collision between '{previous_stem}' and '{stem}'! Same session returned.",
+                        resident_session,
+                        f"Cycle {cycle}: Monolithic session should be reused across stem '{stem}' without eviction.",
                     )
-
-                previous_session = current_session
-                previous_stem = stem
 
     def test_identical_consecutive_stem_requests_hit_cache(self):
         """
@@ -100,15 +96,12 @@ class AdversarialMultiStemCacheStressTest(unittest.TestCase):
         """
         stems = ["Vocals", "Drums", "Bass", "Other"]
         for stem in stems:
-            # First request (cold or after eviction)
             sep_first = self._create_and_run_separator(stem)
             first_session = sep_first.demucs
 
-            # Second request (must hit cache)
             sep_second = self._create_and_run_separator(stem)
             second_session = sep_second.demucs
 
-            # Third request (must hit cache)
             sep_third = self._create_and_run_separator(stem)
             third_session = sep_third.demucs
 
@@ -125,40 +118,40 @@ class AdversarialMultiStemCacheStressTest(unittest.TestCase):
 
     def test_stem_case_insensitivity_and_instrumental_alias(self):
         """
-        Tests case-variations (e.g. 'vOcALs', 'DRUMS') and the 'Instrumental' alias.
-        'Instrumental' must map to 'vocals' stem model per UVR Demucs convention.
+        Tests case-variations (e.g. 'vOcALs', 'DRUMS') and the 'Instrumental' alias
+        all resolve cleanly to monolithic htdemucs.onnx.
         """
-        test_cases = [
-            ("vocals", "htdemucs_ft_vocals.onnx"),
-            ("VOCALS", "htdemucs_ft_vocals.onnx"),
-            ("vOcALs", "htdemucs_ft_vocals.onnx"),
-            ("drums", "htdemucs_ft_drums.onnx"),
-            ("DRUMS", "htdemucs_ft_drums.onnx"),
-            ("bass", "htdemucs_ft_bass.onnx"),
-            ("BASS", "htdemucs_ft_bass.onnx"),
-            ("other", "htdemucs_ft_other.onnx"),
-            ("OTHER", "htdemucs_ft_other.onnx"),
-            ("Instrumental", "htdemucs_ft_vocals.onnx"),
-            ("instrumental", "htdemucs_ft_vocals.onnx"),
-            ("INSTRUMENTAL", "htdemucs_ft_vocals.onnx"),
+        test_stems = [
+            "vocals",
+            "VOCALS",
+            "vOcALs",
+            "drums",
+            "DRUMS",
+            "bass",
+            "BASS",
+            "other",
+            "OTHER",
+            "Instrumental",
+            "instrumental",
+            "INSTRUMENTAL",
         ]
 
-        for stem_input, expected_suffix in test_cases:
+        for stem_input in test_stems:
             sep = self._create_and_run_separator(stem_input)
             self.assertTrue(
-                sep.resolved_model_path.lower().endswith(expected_suffix),
-                f"Stem input '{stem_input}' resolved to '{sep.resolved_model_path}', expected '{expected_suffix}'",
+                sep.resolved_model_path.lower().endswith("htdemucs.onnx"),
+                f"Stem input '{stem_input}' resolved to '{sep.resolved_model_path}', expected 'htdemucs.onnx'",
             )
 
     def test_unknown_stem_graceful_fallback(self):
         """
-        Tests that an unknown stem (e.g. 'Synthesizer' or empty string)
-        gracefully falls back to vocals or first stem without unhandled exception.
+        Tests that an unknown stem (e.g. 'Synthesizer') still resolves cleanly
+        to monolithic htdemucs.onnx without unhandled exception.
         """
         sep = self._create_and_run_separator("Synthesizer")
         self.assertIsNotNone(sep.demucs)
         self.assertTrue(
-            sep.resolved_model_path.lower().endswith("htdemucs_ft_vocals.onnx"),
+            sep.resolved_model_path.lower().endswith("htdemucs.onnx"),
             f"Fallback for unknown stem resolved unexpectedly to '{sep.resolved_model_path}'",
         )
 
@@ -180,39 +173,43 @@ class AdversarialWorkingDirectoryIndependenceTest(unittest.TestCase):
         try:
             os.chdir(target_dir)
 
-            # 1. Bare YAML configuration with ONNX ensemble
-            resolved_yaml, fmt_yaml, stems = resolve_demucs_model("htdemucs_ft.yaml", primary_stem="Vocals")
+            # 1. Bare YAML configuration backed by monolithic htdemucs.onnx
+            resolved_yaml, fmt_yaml, stems = resolve_demucs_model("htdemucs.yaml", primary_stem="Vocals")
             self.assertEqual(fmt_yaml, "yaml")
+            self.assertEqual(stems, {})
             self.assertTrue(os.path.isabs(resolved_yaml), f"Path is not absolute: {resolved_yaml}")
             self.assertTrue(os.path.isfile(resolved_yaml), f"File not found on disk: {resolved_yaml}")
-            self.assertTrue(resolved_yaml.lower().endswith("htdemucs_ft_vocals.onnx"))
-            self.assertEqual(len(stems), 4, f"Expected 4 stem models, got {len(stems)}")
+            self.assertTrue(resolved_yaml.lower().endswith("htdemucs.onnx"))
 
             # 2. Relative repo path to YAML
-            rel_yaml_path = os.path.join("models", "Demucs_Models", "v3_v4_repo", "htdemucs_ft.yaml")
-            resolved_rel_yaml, fmt_rel_yaml, stems_rel = resolve_demucs_model(rel_yaml_path, primary_stem="Drums")
+            rel_yaml_path = os.path.join("models", "Demucs_Models", "v3_v4_repo", "htdemucs.yaml")
+            resolved_rel_yaml, fmt_rel_yaml, _ = resolve_demucs_model(rel_yaml_path, primary_stem="Drums")
             self.assertEqual(fmt_rel_yaml, "yaml")
             self.assertTrue(os.path.isfile(resolved_rel_yaml))
-            self.assertTrue(resolved_rel_yaml.lower().endswith("htdemucs_ft_drums.onnx"))
+            self.assertTrue(resolved_rel_yaml.lower().endswith("htdemucs.onnx"))
 
             # 3. Bare ONNX filename
-            resolved_onnx, fmt_onnx, _ = resolve_demucs_model("htdemucs_ft_vocals.onnx")
+            resolved_onnx, fmt_onnx, _ = resolve_demucs_model("htdemucs.onnx")
             self.assertEqual(fmt_onnx, "onnx")
             self.assertTrue(os.path.isfile(resolved_onnx))
-            self.assertTrue(resolved_onnx.lower().endswith("htdemucs_ft_vocals.onnx"))
+            self.assertTrue(resolved_onnx.lower().endswith("htdemucs.onnx"))
 
             # 4. Relative repo path to ONNX
-            rel_onnx_path = os.path.join("models", "Demucs_Models", "v3_v4_repo", "htdemucs_ft_bass.onnx")
+            rel_onnx_path = os.path.join("models", "Demucs_Models", "v3_v4_repo", "htdemucs.onnx")
             resolved_rel_onnx, fmt_rel_onnx, _ = resolve_demucs_model(rel_onnx_path)
             self.assertEqual(fmt_rel_onnx, "onnx")
             self.assertTrue(os.path.isfile(resolved_rel_onnx))
-            self.assertTrue(resolved_rel_onnx.lower().endswith("htdemucs_ft_bass.onnx"))
+            self.assertTrue(resolved_rel_onnx.lower().endswith("htdemucs.onnx"))
 
-            # 5. Bare YAML without ONNX ensemble (legacy htdemucs.yaml)
-            resolved_legacy_yaml, fmt_legacy_yaml, _ = resolve_demucs_model("htdemucs.yaml")
-            self.assertEqual(fmt_legacy_yaml, "legacy")
-            self.assertTrue(os.path.isfile(resolved_legacy_yaml))
-            self.assertTrue(resolved_legacy_yaml.lower().endswith("htdemucs.yaml"))
+            # 5. Orphan YAML without monolithic ONNX weights falls back to legacy format
+            with tempfile.TemporaryDirectory() as orphan_dir:
+                orphan_yaml = os.path.join(orphan_dir, "orphan_model.yaml")
+                with open(orphan_yaml, "w", encoding="utf-8") as f:
+                    f.write("models: ['unbacked']\n")
+                resolved_legacy_yaml, fmt_legacy_yaml, _ = resolve_demucs_model(orphan_yaml)
+                self.assertEqual(fmt_legacy_yaml, "legacy")
+                self.assertTrue(os.path.isfile(resolved_legacy_yaml))
+                self.assertTrue(resolved_legacy_yaml.lower().endswith("orphan_model.yaml"))
         finally:
             os.chdir(self.original_cwd)
 

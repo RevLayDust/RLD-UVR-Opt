@@ -1,9 +1,10 @@
-"""Regression tests for Demucs ONNX progress, dropdown discovery/naming, GPU/CPU cache isolation, and bag assembly."""
+"""Regression tests for monolithic Demucs ONNX progress, discovery/naming, GPU/CPU cache isolation, and pad-and-crop."""
 
 from __future__ import annotations
 
 import io
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,9 +19,12 @@ from gui_data.constants import (
     CHOSEN_PROCESS_METHOD_HELP,
     DEMUCS_ARCH_TYPE,
     DEMUCS_OPTION,
+    DEMUCS_SEGMENTS,
     MODEL_PRECISION_FP16,
     MODEL_PRECISION_FP32,
     OPTION_LIST,
+    REG_SEGMENTS,
+    SEGMENT_HELP,
     VOCAL_STEM,
 )
 from gui_data.error_handling import error_text
@@ -43,7 +47,7 @@ from uvr_cli.progress import InferenceProgressBar
 class _MockORTSession:
     """Minimal mock ONNX Runtime session carrying providers and stem marker output."""
 
-    def __init__(self, providers: list[str], stem_values: tuple[float, float, float, float] = (1.0, 2.0, 3.0, 4.0), segment_size: int = 343980):
+    def __init__(self, providers: list[str], stem_values: tuple[float, ...] = (1.0, 2.0, 3.0, 4.0), segment_size: int = 343980):
         self._providers = list(providers)
         self._stem_values = stem_values
         self._segment_size = segment_size
@@ -56,13 +60,13 @@ class _MockORTSession:
         return [meta]
 
     def get_outputs(self):
-        meta = type("OutputMeta", (), {"name": "add_67", "shape": [1, 4, 2, self._segment_size], "type": "tensor(float)"})()
+        meta = type("OutputMeta", (), {"name": "stems", "shape": [1, len(self._stem_values), 2, self._segment_size], "type": "tensor(float)"})()
         return [meta]
 
     def run(self, _outputs, feed):
         arr = next(iter(feed.values()))
         seg = arr.shape[-1]
-        out = np.zeros((1, 4, 2, seg), dtype=np.float32)
+        out = np.zeros((1, len(self._stem_values), 2, seg), dtype=np.float32)
         for ch_idx, marker in enumerate(self._stem_values):
             out[0, ch_idx, :, :] = marker
         return [out]
@@ -72,7 +76,7 @@ class TestDemucsProgressRegression(unittest.TestCase):
     """Bug 1: Ensure Demucs ONNX progress stays bounded <= 100% across GUI and CLI consumers."""
 
     def test_gui_and_cli_progress_never_exceeds_100_percent(self):
-        md = MockModelData("htdemucs_ft_vocals.onnx")
+        md = MockModelData("htdemucs.onnx")
         sep = SeperateDemucs(md, make_mock_process_data())
         sep.demucs = _MockORTSession(["CPUExecutionProvider"])
 
@@ -103,7 +107,7 @@ class TestDemucsProgressRegression(unittest.TestCase):
             self.assertGreaterEqual(curr, prev)
 
     def test_cli_runner_progress_calculation_exactness(self):
-        md = MockModelData("htdemucs_ft_vocals.onnx")
+        md = MockModelData("htdemucs.onnx")
         sep = SeperateDemucs(md, make_mock_process_data())
         sep.demucs = _MockORTSession(["CPUExecutionProvider"])
 
@@ -128,42 +132,60 @@ class TestDemucsProgressRegression(unittest.TestCase):
 
 
 class TestDemucsDropdownDiscoveryRegression(unittest.TestCase):
-    """Bug 2: Ensure ONNX-first Demucs discovery hides unbacked YAMLs and degrades legacy names safely."""
+    """Bug 2: Ensure ONNX-first Demucs discovery surfaces installed monolithic models and hides orphan YAMLs."""
 
-    def test_discovery_groups_yaml_ensemble_and_hides_missing_weights(self):
+    def test_discovery_lists_monolithic_onnx_and_hides_orphan_yamls(self):
         with tempfile.TemporaryDirectory() as td:
             repo_dir = Path(td)
-            # Orphan YAML with zero weights -> must be hidden
-            (repo_dir / "htdemucs.yaml").write_text("models: ['orphan']\n", encoding="utf-8")
-            # Backed ensemble YAML + 4 ONNX stems -> single "(ONNX)" entry
+            # Monolithic htdemucs ONNX + matching YAML -> single "(ONNX)" entry pointing directly to .onnx
+            (repo_dir / "htdemucs.yaml").write_text("models: ['955717e8']\n", encoding="utf-8")
+            (repo_dir / "htdemucs.onnx").write_bytes(b"stub")
+            # Orphan YAML without ONNX weights -> must be hidden
             (repo_dir / "htdemucs_ft.yaml").write_text("models: ['a', 'b', 'c', 'd']\n", encoding="utf-8")
-            for stem in ("vocals", "drums", "bass", "other"):
-                (repo_dir / f"htdemucs_ft_{stem}.onnx").write_bytes(b"stub")
+            # Legacy PyTorch checkpoint -> must be hidden
+            (repo_dir / "955717e8-8726e21a.th").write_bytes(b"stub")
             # Standalone single ONNX without YAML -> surfaced cleanly
-            (repo_dir / "custom_solo.onnx").write_bytes(b"stub")
+            (repo_dir / "htdemucs_6s.onnx").write_bytes(b"stub")
 
             entries = discover_demucs_onnx_entries(str(repo_dir))
 
-            self.assertIn("htdemucs_ft (ONNX)", entries)
-            self.assertTrue(entries["htdemucs_ft (ONNX)"].endswith("htdemucs_ft.yaml"))
-            self.assertIn("custom_solo (ONNX)", entries)
-            self.assertTrue(entries["custom_solo (ONNX)"].endswith("custom_solo.onnx"))
-            self.assertNotIn("htdemucs (ONNX)", entries)
-            self.assertNotIn("htdemucs_ft_vocals (ONNX)", entries)
+            self.assertIn("htdemucs (ONNX)", entries)
+            self.assertTrue(entries["htdemucs (ONNX)"].endswith("htdemucs.onnx"))
+            self.assertIn("htdemucs_6s (ONNX)", entries)
+            self.assertTrue(entries["htdemucs_6s (ONNX)"].endswith("htdemucs_6s.onnx"))
+            self.assertNotIn("htdemucs_ft (ONNX)", entries)
+            self.assertNotIn("955717e8-8726e21a (ONNX)", entries)
 
-            # Round-trip resolution and orphan / unknown fallback checks
-            ft_path, ft_valid = resolve_demucs_display_to_path("htdemucs_ft (ONNX)", str(repo_dir), discovered_entries=entries)
-            self.assertTrue(ft_valid)
-            self.assertTrue(ft_path.endswith("htdemucs_ft.yaml"))
+            # Round-trip resolution, legacy name mapping, and stale/orphan fallback checks
+            mono_path, mono_valid = resolve_demucs_display_to_path("htdemucs (ONNX)", str(repo_dir), discovered_entries=entries)
+            self.assertTrue(mono_valid)
+            self.assertTrue(mono_path.endswith("htdemucs.onnx"))
 
-            orphan_path, orphan_valid = resolve_demucs_display_to_path(
+            legacy_ht_path, legacy_ht_valid = resolve_demucs_display_to_path(
                 "v4 | htdemucs",
                 str(repo_dir),
                 name_mapper={"htdemucs.yaml": "v4 | htdemucs"},
                 discovered_entries=entries,
             )
+            self.assertTrue(legacy_ht_valid)
+            self.assertTrue(legacy_ht_path.endswith("htdemucs.onnx"))
+
+            orphan_path, orphan_valid = resolve_demucs_display_to_path(
+                "v4 | htdemucs_ft",
+                str(repo_dir),
+                name_mapper={"htdemucs_ft.yaml": "v4 | htdemucs_ft"},
+                discovered_entries=entries,
+            )
             self.assertFalse(orphan_valid)
-            self.assertTrue(orphan_path.endswith("htdemucs.yaml"))
+            self.assertTrue(orphan_path.endswith("htdemucs_ft.yaml"))
+
+            stale_ft_path, stale_ft_valid = resolve_demucs_display_to_path(
+                "htdemucs_ft (ONNX)",
+                str(repo_dir),
+                discovered_entries=entries,
+            )
+            self.assertFalse(stale_ft_valid)
+            self.assertTrue(stale_ft_path.endswith("htdemucs_ft.yaml"))
 
             missing_path, missing_valid = resolve_demucs_display_to_path(
                 CHOOSE_MODEL,
@@ -175,13 +197,14 @@ class TestDemucsDropdownDiscoveryRegression(unittest.TestCase):
 
     def test_real_repo_demucs_discovery(self):
         repo_dir = os.path.join("models", "Demucs_Models", "v3_v4_repo")
-        if not os.path.isfile(os.path.join(repo_dir, "htdemucs_ft_vocals.onnx")):
-            self.skipTest("Demucs ONNX weights not present in workspace.")
+        if not os.path.isfile(os.path.join(repo_dir, "htdemucs.onnx")):
+            self.skipTest("Monolithic htdemucs.onnx weights not present in workspace.")
 
         entries = discover_demucs_onnx_entries(repo_dir)
-        self.assertIn("htdemucs_ft (ONNX)", entries)
-        # htdemucs.yaml has no weights on disk and must stay hidden
-        self.assertNotIn("htdemucs (ONNX)", entries)
+        self.assertIn("htdemucs (ONNX)", entries)
+        self.assertTrue(entries["htdemucs (ONNX)"].lower().endswith("htdemucs.onnx"))
+        # Unbacked htdemucs_ft.yaml and legacy names must stay hidden
+        self.assertNotIn("htdemucs_ft (ONNX)", entries)
         self.assertNotIn("v4 | htdemucs", entries)
 
 
@@ -200,14 +223,14 @@ class TestDeviceAwareModelCacheAndCPUEnforcement(unittest.TestCase):
         cpu_session = _MockORTSession(["CPUExecutionProvider"])
 
         manager.set_model(
-            "htdemucs_ft_vocals.onnx",
+            "htdemucs.onnx",
             gpu_session,
             precision_mode=MODEL_PRECISION_FP32,
             device_key="cuda|NvTensorRTRTXExecutionProvider->CUDAExecutionProvider->CPUExecutionProvider",
         )
         # Same path & precision but GPU Conversion OFF -> must miss and evict GPU session
         miss = manager.get_model(
-            "htdemucs_ft_vocals.onnx",
+            "htdemucs.onnx",
             precision_mode=MODEL_PRECISION_FP32,
             device_key="cpu|CPUExecutionProvider",
         )
@@ -215,13 +238,13 @@ class TestDeviceAwareModelCacheAndCPUEnforcement(unittest.TestCase):
         self.assertEqual(len(manager.cache), 0)
 
         manager.set_model(
-            "htdemucs_ft_vocals.onnx",
+            "htdemucs.onnx",
             cpu_session,
             precision_mode=MODEL_PRECISION_FP32,
             device_key="cpu|CPUExecutionProvider",
         )
         hit = manager.get_model(
-            "htdemucs_ft_vocals.onnx",
+            "htdemucs.onnx",
             precision_mode=MODEL_PRECISION_FP32,
             device_key="cpu|CPUExecutionProvider",
         )
@@ -230,27 +253,27 @@ class TestDeviceAwareModelCacheAndCPUEnforcement(unittest.TestCase):
         # Switching EP or CUDA GPU index must also miss cache
         self.assertIsNone(
             manager.get_model(
-                "htdemucs_ft_vocals.onnx",
+                "htdemucs.onnx",
                 precision_mode=MODEL_PRECISION_FP32,
                 device_key="cuda|CUDAExecutionProvider->CPUExecutionProvider",
             )
         )
 
     def test_demucs_gpu_off_never_reuses_cached_gpu_session(self):
-        yaml_path = os.path.join("models", "Demucs_Models", "v3_v4_repo", "htdemucs_ft.yaml")
-        if not os.path.isfile(yaml_path):
-            self.skipTest("htdemucs_ft.yaml not present.")
+        onnx_path = os.path.join("models", "Demucs_Models", "v3_v4_repo", "htdemucs.onnx")
+        if not os.path.isfile(onnx_path):
+            self.skipTest("htdemucs.onnx not present.")
 
         gpu_sess = _MockORTSession(["CUDAExecutionProvider", "CPUExecutionProvider"])
         cpu_sess = _MockORTSession(["CPUExecutionProvider"])
 
-        md_gpu = MockModelData(yaml_path)
+        md_gpu = MockModelData(onnx_path)
         md_gpu.primary_stem = VOCAL_STEM
         md_gpu.demucs_stems = VOCAL_STEM
         md_gpu.is_gpu_conversion = 0
         md_gpu.execution_provider = "NvTensorRTRTXExecutionProvider"
 
-        md_cpu = MockModelData(yaml_path)
+        md_cpu = MockModelData(onnx_path)
         md_cpu.primary_stem = VOCAL_STEM
         md_cpu.demucs_stems = VOCAL_STEM
         md_cpu.is_gpu_conversion = -1
@@ -287,7 +310,7 @@ class TestDeviceAwareModelCacheAndCPUEnforcement(unittest.TestCase):
             separate.ort, "InferenceSession", return_value=fake_session
         ) as ort_mock:
             sess = create_onnx_session(
-                "models/Demucs_Models/v3_v4_repo/htdemucs_ft_vocals.onnx",
+                "models/Demucs_Models/v3_v4_repo/htdemucs.onnx",
                 ["CPUExecutionProvider"],
                 policy_fp16,
             )
@@ -295,7 +318,7 @@ class TestDeviceAwareModelCacheAndCPUEnforcement(unittest.TestCase):
         self.assertIs(sess, fake_session)
         fp16_mock.assert_not_called()
         ort_mock.assert_called_once_with(
-            "models/Demucs_Models/v3_v4_repo/htdemucs_ft_vocals.onnx",
+            "models/Demucs_Models/v3_v4_repo/htdemucs.onnx",
             providers=["CPUExecutionProvider"],
         )
 
@@ -312,7 +335,7 @@ class TestDeviceAwareModelCacheAndCPUEnforcement(unittest.TestCase):
 
 
 class TestDemucsProactiveFixesRegression(unittest.TestCase):
-    """Proactive hunt regression coverage: bag stems, FP16 policy, missing files, loop resets, constants."""
+    """Proactive hunt regression coverage: monolithic single-pass stems, FP16 policy, missing files, loop resets, constants."""
 
     def setUp(self):
         MODEL_CACHE.clear_all()
@@ -320,37 +343,20 @@ class TestDemucsProactiveFixesRegression(unittest.TestCase):
     def tearDown(self):
         MODEL_CACHE.clear_all()
 
-    def test_htdemucs_ft_bag_assembles_each_specialist_model_for_all_stems(self):
+    def test_monolithic_htdemucs_all_stems_runs_single_pass_without_reloads(self):
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
-            yaml_path = repo / "htdemucs_ft.yaml"
-            yaml_path.write_text("models: ['d', 'b', 'o', 'v']\n", encoding="utf-8")
-            stem_files = {}
-            for s in ("drums", "bass", "other", "vocals"):
-                p = repo / f"htdemucs_ft_{s}.onnx"
-                p.write_bytes(b"stub")
-                stem_files[str(p.resolve())] = s
+            onnx_path = repo / "htdemucs.onnx"
+            onnx_path.write_bytes(b"stub")
 
-            # Each specialist model puts a unique recognizable constant in ALL 4 channels,
-            # proving that bag mode picks channel s ONLY from specialist file _s.onnx.
-            specialist_sessions = {
-                stem_files_key: _MockORTSession(
-                    ["CPUExecutionProvider"],
-                    stem_values=(val, val, val, val),
-                    segment_size=100,
-                )
-                for stem_files_key, val in (
-                    (str((repo / "htdemucs_ft_drums.onnx").resolve()), 11.0),
-                    (str((repo / "htdemucs_ft_bass.onnx").resolve()), 22.0),
-                    (str((repo / "htdemucs_ft_other.onnx").resolve()), 33.0),
-                    (str((repo / "htdemucs_ft_vocals.onnx").resolve()), 44.0),
-                )
-            }
+            # Native HTDemucs output order is [drums, bass, other, vocals] -> (11, 22, 33, 44)
+            mono_session = _MockORTSession(
+                ["CPUExecutionProvider"],
+                stem_values=(11.0, 22.0, 33.0, 44.0),
+                segment_size=100,
+            )
 
-            def mock_create_session(model_path, providers, policy, allow_fp16=True):
-                return specialist_sessions[str(Path(model_path).resolve())]
-
-            md = MockModelData(str(yaml_path))
+            md = MockModelData(str(onnx_path))
             md.is_gpu_conversion = -1
             md.demucs_stems = ALL_STEMS
             md.primary_stem = "Primary Stem"
@@ -362,51 +368,79 @@ class TestDemucsProactiveFixesRegression(unittest.TestCase):
 
             orig_prepare_mix = separate.prepare_mix
             try:
-                # Zero-mean unit-std stereo mix so Demucs normalization leaves session markers unchanged
+                # Zero-mean unit-std stereo mix so Demucs normalization preserves session markers
                 alt = np.tile(np.array([1.0, -1.0], dtype=np.float32), 40)
                 mix_sig = np.stack([alt, alt], axis=0)
                 separate.prepare_mix = lambda p: mix_sig
 
-                with mock.patch.object(separate, "create_onnx_session", side_effect=mock_create_session) as create_mock:
+                with mock.patch.object(separate, "create_onnx_session", return_value=mono_session) as create_mock:
                     sep.seperate()
 
-                # Canonical map in UVR is: Bass=0 (22.0), Drums=1 (11.0), Other=2 (33.0), Vocals=3 (44.0)
-                self.assertEqual(create_mock.call_count, 4)
+                # Monolithic htdemucs loads ONCE and produces all 4 stems in canonical UVR order
+                self.assertEqual(create_mock.call_count, 1)
                 self.assertAlmostEqual(float(written_stems["Bass"].mean()), 22.0, places=3)
                 self.assertAlmostEqual(float(written_stems["Drums"].mean()), 11.0, places=3)
                 self.assertAlmostEqual(float(written_stems["Other"].mean()), 33.0, places=3)
                 self.assertAlmostEqual(float(written_stems["Vocals"].mean()), 44.0, places=3)
-                self.assertLessEqual(len(MODEL_CACHE.cache), 1)
+                self.assertEqual(len(MODEL_CACHE.cache), 1)
             finally:
                 separate.prepare_mix = orig_prepare_mix
 
-    def test_htdemucs_ft_single_stem_without_combine_runs_single_model(self):
+    def test_monolithic_htdemucs_combine_stems_runs_single_pass(self):
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
-            yaml_path = repo / "htdemucs_ft.yaml"
-            yaml_path.write_text("models: ['d', 'b', 'o', 'v']\n", encoding="utf-8")
-            for s in ("drums", "bass", "other", "vocals"):
-                (repo / f"htdemucs_ft_{s}.onnx").write_bytes(b"stub")
+            onnx_path = repo / "htdemucs.onnx"
+            onnx_path.write_bytes(b"stub")
 
-            sess = _MockORTSession(["CPUExecutionProvider"], segment_size=100)
-            md = MockModelData(str(yaml_path))
+            # Native order: Drums=10, Bass=20, Other=30, Vocals=40
+            mono_session = _MockORTSession(
+                ["CPUExecutionProvider"],
+                stem_values=(10.0, 20.0, 30.0, 40.0),
+                segment_size=100,
+            )
+            md = MockModelData(str(onnx_path))
             md.is_gpu_conversion = -1
             md.demucs_stems = VOCAL_STEM
             md.primary_stem = VOCAL_STEM
-            md.is_demucs_combine_stems = False
+            md.secondary_stem = "Instrumental"
+            md.is_demucs_combine_stems = True
             md.model_precision = MODEL_PRECISION_FP32
 
             sep = SeperateDemucs(md, make_mock_process_data())
-            sep.write_audio = lambda *a, **k: None
+            written = {}
+            sep.write_audio = lambda path, data, sr, stem_name=None: written.setdefault(stem_name, data.copy())
             orig_prepare_mix = separate.prepare_mix
             try:
-                separate.prepare_mix = lambda p: np.ones((2, 80), dtype=np.float32)
-                with mock.patch.object(separate, "create_onnx_session", return_value=sess) as create_mock:
+                alt = np.tile(np.array([1.0, -1.0], dtype=np.float32), 40)
+                separate.prepare_mix = lambda p: np.stack([alt, alt], axis=0)
+                with mock.patch.object(separate, "create_onnx_session", return_value=mono_session) as create_mock:
                     sep.seperate()
+
                 self.assertEqual(create_mock.call_count, 1)
-                self.assertTrue(create_mock.call_args_list[0].args[0].endswith("htdemucs_ft_vocals.onnx"))
+                self.assertAlmostEqual(float(written["Vocals"].mean()), 40.0, places=3)
+                # Combined Instrumental = Bass (20) + Drums (10) + Other (30) = 60
+                self.assertAlmostEqual(float(written["Instrumental"].mean()), 60.0, places=3)
             finally:
                 separate.prepare_mix = orig_prepare_mix
+
+    def test_monolithic_6_stem_dynamic_output_support(self):
+        md = MockModelData("htdemucs_6s.onnx")
+        sep = SeperateDemucs(md, make_mock_process_data())
+        # Native 6-stem order: [drums, bass, other, vocals, guitar, piano]
+        sep.demucs = _MockORTSession(
+            ["CPUExecutionProvider"],
+            stem_values=(1.0, 2.0, 3.0, 4.0, 5.0, 6.0),
+            segment_size=100,
+        )
+        sep.segment = "Default"
+        alt = np.tile(np.array([1.0, -1.0], dtype=np.float32), 120)
+        mix = np.stack([alt, alt], axis=0)
+
+        out = sep.demix_demucs(mix)
+        self.assertEqual(out.shape, (6, 2, 240))
+        # UVR order swaps drums (0) and bass (1): [bass, drums, other, vocals, guitar, piano]
+        for idx, expected in enumerate((2.0, 1.0, 3.0, 4.0, 5.0, 6.0)):
+            self.assertAlmostEqual(float(out[idx].mean()), expected, places=3)
 
     def test_smart_precision_policy_demucs_onnx_reports_fp32_effective_mode(self):
         policy = SmartPrecisionPolicy(MODEL_PRECISION_FP16)
@@ -436,7 +470,7 @@ class TestDemucsProactiveFixesRegression(unittest.TestCase):
 
     def test_demucs_4_stem_secondary_loop_resets_per_stem_and_writes_merged_secondary(self):
         with tempfile.TemporaryDirectory() as td:
-            onnx_path = Path(td) / "htdemucs_ft_vocals.onnx"
+            onnx_path = Path(td) / "htdemucs.onnx"
             onnx_path.write_bytes(b"stub")
 
             # Case 1: ALL_STEMS loop must reset secondary stem source per iteration
@@ -507,6 +541,189 @@ class TestDemucsProactiveFixesRegression(unittest.TestCase):
             finally:
                 separate.prepare_mix = orig_prepare_mix
                 separate.process_secondary_model = orig_proc_sec
+
+
+class _RecordingIdentityORTSession:
+    """Identity mock session that records every tensor shape passed to ONNX Runtime."""
+
+    def __init__(self, segment_size: int = 343980):
+        self.segment_size = segment_size
+        self.seen_shapes: list[tuple[int, ...]] = []
+
+    def get_providers(self) -> list[str]:
+        return ["CPUExecutionProvider"]
+
+    def get_inputs(self):
+        meta = type("InputMeta", (), {"name": "mix", "shape": [1, 2, self.segment_size], "type": "tensor(float)"})()
+        return [meta]
+
+    def get_outputs(self):
+        meta = type("OutputMeta", (), {"name": "stems", "shape": [1, 4, 2, self.segment_size], "type": "tensor(float)"})()
+        return [meta]
+
+    def run(self, _outputs, feed):
+        arr = next(iter(feed.values()))
+        self.seen_shapes.append(tuple(arr.shape))
+        chunk = arr[0]
+        return [np.stack([chunk, chunk, chunk, chunk], axis=0)[np.newaxis, ...]]
+
+
+class TestDemucsPadAndCropSegmentRegression(unittest.TestCase):
+    """Verify configurable Demucs ONNX segment size using symmetric pad-and-crop windowing."""
+
+    def setUp(self):
+        MODEL_CACHE.clear_all()
+
+    def tearDown(self):
+        MODEL_CACHE.clear_all()
+
+    def test_segment_resolution_defaults_seconds_samples_clamping_and_invalid(self):
+        md = MockModelData("htdemucs.onnx")
+        sep = SeperateDemucs(md, make_mock_process_data())
+
+        cases = [
+            ("Default", 343980),
+            (None, 343980),
+            ("", 343980),
+            ("invalid", 343980),
+            ("-2", 343980),
+            ("0", 343980),
+            ("1", 44100),
+            ("2.5", 110250),
+            ("4", 176400),
+            ("7.8", 343980),
+            ("10", 343980),
+            ("100", 343980),
+            (100000, 100000),
+            (343980, 343980),
+            (500000, 343980),
+        ]
+        for raw_val, expected in cases:
+            with self.subTest(segment=raw_val):
+                sep.segment = raw_val
+                self.assertEqual(sep._resolve_demucs_onnx_segment_size(343980), expected)
+
+    def test_pad_and_crop_exact_reconstruction_and_chunk_scaling(self):
+        sr = 44100
+        num_samples = sr * 12
+        t = np.linspace(0.0, 12.0, num_samples, dtype=np.float32)
+        mix = np.stack(
+            [
+                0.4 * np.sin(2 * np.pi * 220.0 * t) + 0.2 * np.cos(2 * np.pi * 880.0 * t),
+                0.3 * np.cos(2 * np.pi * 330.0 * t) - 0.1 * np.sin(2 * np.pi * 660.0 * t),
+            ],
+            axis=0,
+        )
+
+        chunk_counts = {}
+        for seg_opt in ("2", "4", "6", "7.8", "Default", "50"):
+            with self.subTest(segment=seg_opt):
+                md = MockModelData("htdemucs.onnx")
+                md.segment = seg_opt
+                sep = SeperateDemucs(md, make_mock_process_data())
+                session = _RecordingIdentityORTSession(segment_size=343980)
+                sep.demucs = session
+                sep.overlap = 0.25
+
+                progress_totals: list[float] = []
+                sep.set_progress_bar = lambda step, it=0.0: progress_totals.append(step + it)
+
+                out = sep.demix_demucs(mix)
+
+                self.assertEqual(out.shape, (4, 2, num_samples))
+                self.assertTrue(np.isfinite(out).all())
+                for s_idx in range(4):
+                    max_err = float(np.max(np.abs(out[s_idx] - mix)))
+                    self.assertLess(max_err, 1e-5, f"Pad-and-crop distortion for segment={seg_opt}: {max_err}")
+
+                # Static ONNX input shape (1, 2, 343980) must be respected on every call
+                self.assertTrue(all(shape == (1, 2, 343980) for shape in session.seen_shapes))
+                chunk_counts[seg_opt] = len(session.seen_shapes)
+
+                # Progress stays monotonic and bounded <= 0.9
+                self.assertEqual(len(progress_totals), len(session.seen_shapes))
+                self.assertAlmostEqual(progress_totals[-1], 0.9, places=5)
+                for a, b in zip(progress_totals, progress_totals[1:]):
+                    self.assertGreaterEqual(b, a)
+                    self.assertLessEqual(b, 0.9 + 1e-6)
+
+        self.assertGreater(chunk_counts["2"], chunk_counts["4"])
+        self.assertGreater(chunk_counts["4"], chunk_counts["6"])
+        self.assertGreater(chunk_counts["6"], chunk_counts["Default"])
+        self.assertEqual(chunk_counts["7.8"], chunk_counts["Default"])
+        self.assertEqual(chunk_counts["50"], chunk_counts["Default"])
+
+    def test_pad_and_crop_all_stems_single_pass_progress_accuracy(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            onnx_path = repo / "htdemucs.onnx"
+            onnx_path.write_bytes(b"stub")
+
+            session = _RecordingIdentityORTSession(segment_size=343980)
+
+            md = MockModelData(str(onnx_path))
+            md.is_gpu_conversion = -1
+            md.demucs_stems = ALL_STEMS
+            md.primary_stem = "Primary Stem"
+            md.segment = "2"
+
+            sep = SeperateDemucs(md, make_mock_process_data())
+            progress_totals: list[float] = []
+            sep.set_progress_bar = lambda step, it=0.0: progress_totals.append(step + it)
+            sep.write_audio = lambda *a, **k: None
+
+            orig_prepare_mix = separate.prepare_mix
+            try:
+                separate.prepare_mix = lambda p: np.sin(
+                    np.linspace(0.0, 20.0, 44100 * 5, dtype=np.float32)
+                )[np.newaxis, :].repeat(2, axis=0)
+                with mock.patch.object(separate, "create_onnx_session", return_value=session) as create_mock:
+                    sep.seperate()
+
+                self.assertEqual(create_mock.call_count, 1)
+                total_ort_calls = len(session.seen_shapes)
+                self.assertGreater(total_ort_calls, 1)
+                infer_updates = [v for v in progress_totals if v > 0.09]
+                self.assertEqual(len(infer_updates), total_ort_calls)
+                self.assertAlmostEqual(infer_updates[-1], 0.9, places=5)
+                for a, b in zip(infer_updates, infer_updates[1:]):
+                    self.assertGreaterEqual(b, a)
+                    self.assertLessEqual(b, 0.9 + 1e-6)
+            finally:
+                separate.prepare_mix = orig_prepare_mix
+
+    def test_pad_and_crop_real_demucs_onnx_session(self):
+        model_path = os.path.join("models", "Demucs_Models", "v3_v4_repo", "htdemucs.onnx")
+        if not os.path.isfile(model_path):
+            self.skipTest("Demucs ONNX weights not present in workspace.")
+
+        session = create_onnx_session(model_path, ["CPUExecutionProvider"], SmartPrecisionPolicy(MODEL_PRECISION_FP32))
+        md = MockModelData(model_path)
+        md.is_gpu_conversion = -1
+        md.segment = "2"
+
+        sep = SeperateDemucs(md, make_mock_process_data())
+        sep.demucs = session
+        sep.overlap = 0.25
+
+        num_samples = 44100 * 4
+        t = np.linspace(0.0, 4.0, num_samples, dtype=np.float32)
+        mix = np.stack([np.sin(2 * np.pi * 440.0 * t), np.cos(2 * np.pi * 440.0 * t)], axis=0)
+
+        out = sep.demix_demucs(mix)
+        self.assertEqual(out.shape, (4, 2, num_samples))
+        self.assertTrue(np.isfinite(out).all())
+        self.assertGreater(sep.progress_value, 1)
+
+    def test_gui_segment_presets_and_regex_validation(self):
+        for option in DEMUCS_SEGMENTS:
+            self.assertIsNotNone(re.fullmatch(REG_SEGMENTS, option), f"Preset {option!r} failed REG_SEGMENTS")
+        for valid in ("Default", "0.5", "0.75", "1", "3.5", "7.8", "10", "100", "200"):
+            self.assertIsNotNone(re.fullmatch(REG_SEGMENTS, valid), f"Valid input {valid!r} rejected")
+        for invalid in ("", "0", "0.4", "-1", "200.5", "999", "abc"):
+            self.assertIsNone(re.fullmatch(REG_SEGMENTS, invalid), f"Invalid input {invalid!r} accepted")
+        self.assertIn("pad-and-crop", SEGMENT_HELP.lower())
+        self.assertIn("htdemucs ONNX", SEGMENT_HELP)
 
 
 if __name__ == "__main__":

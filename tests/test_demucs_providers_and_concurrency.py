@@ -49,10 +49,10 @@ from gui_data.constants import (
 from tests.test_demucs_onnx import MockModelData, make_mock_process_data
 
 DEMUCS_ONNX_MODEL_PATH = os.path.join(
-    "models", "Demucs_Models", "v3_v4_repo", "htdemucs_ft_vocals.onnx"
+    "models", "Demucs_Models", "v3_v4_repo", "htdemucs.onnx"
 )
 DEMUCS_YAML_MODEL_PATH = os.path.join(
-    "models", "Demucs_Models", "v3_v4_repo", "htdemucs_ft.yaml"
+    "models", "Demucs_Models", "v3_v4_repo", "htdemucs.yaml"
 )
 
 
@@ -222,23 +222,24 @@ class TestDemucsModelCacheConcurrency(unittest.TestCase):
         for s in sessions_retrieved:
             self.assertIs(s, session_init)
 
-    def test_concurrent_multi_stem_yaml_switching_and_isolation(self):
+    def test_concurrent_multi_model_switching_and_isolation(self):
         """
-        Adversarially stress test 30 concurrent threads requesting different stems
-        (Vocals, Drums, Bass, Other) of the YAML ensemble model.
-        Verify that no cross-stem contamination occurs and no dictionary mutation crash happens.
+        Stress test 30 concurrent threads resolving monolithic htdemucs.yaml across stems
+        and switching between distinct cached model keys.
+        Verify deterministic resolution, zero cross-key contamination, and zero mutation crashes.
         """
-        stems = ["vocals", "drums", "bass", "other"]
-        resolved_stems = {}
-        sessions_map = {}
-
+        stems = ["Vocals", "Drums", "Bass", "Other"]
         for stem in stems:
-            _, _, stem_dict = resolve_demucs_model(DEMUCS_YAML_MODEL_PATH, primary_stem=stem.capitalize())
-            resolved_file = stem_dict.get(stem)
-            self.assertIsNotNone(resolved_file, f"Missing stem ONNX for {stem}")
-            resolved_stems[stem] = resolved_file
-            # Create a mock or lightweight session object identified by stem name
-            sessions_map[stem] = f"SessionFor_{stem}"
+            resolved_file, fmt, stem_dict = resolve_demucs_model(DEMUCS_YAML_MODEL_PATH, primary_stem=stem)
+            self.assertEqual(fmt, "yaml")
+            self.assertEqual(stem_dict, {})
+            self.assertTrue(resolved_file.lower().endswith("htdemucs.onnx"))
+
+        model_keys = [
+            f"synthetic_model_{name}.onnx"
+            for name in ("htdemucs", "htdemucs_6s", "mdx_a", "mdx_b")
+        ]
+        sessions_map = {k: f"SessionFor_{k}" for k in model_keys}
 
         errors = []
         contamination_count = 0
@@ -247,14 +248,11 @@ class TestDemucsModelCacheConcurrency(unittest.TestCase):
             nonlocal contamination_count
             try:
                 for cycle in range(20):
-                    target_stem = stems[(thread_idx + cycle) % len(stems)]
-                    target_key = resolved_stems[target_stem]
-                    target_session = sessions_map[target_stem]
+                    target_key = model_keys[(thread_idx + cycle) % len(model_keys)]
+                    target_session = sessions_map[target_key]
 
-                    # Read or Write
                     cached = MODEL_CACHE.get_model(target_key, precision_mode=MODEL_PRECISION_FP32)
                     if cached is not None:
-                        # Check stem isolation: if we got a cached session, it MUST be the requested one!
                         if cached != target_session:
                             contamination_count += 1
                     else:
@@ -277,7 +275,7 @@ class TestDemucsModelCacheConcurrency(unittest.TestCase):
         self.assertEqual(
             contamination_count,
             0,
-            f"Adversarial cache collision detected: {contamination_count} cross-stem contaminations occurred!"
+            f"Cache collision detected: {contamination_count} cross-model contaminations occurred!"
         )
 
     def test_concurrent_clear_all_and_eviction_under_heavy_load(self):

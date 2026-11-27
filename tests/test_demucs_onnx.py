@@ -3,7 +3,7 @@ Unit tests for Demucs ONNX Runtime backend integration in RLD UVR-Opt.
 
 Covers:
 1. Session creation with CPUExecutionProvider and CUDAExecutionProvider (or fallback).
-2. End-to-end separation of a 2-second synthetic stereo sine wave using htdemucs_ft_vocals.onnx.
+2. End-to-end separation of a 2-second synthetic stereo sine wave using htdemucs.onnx.
 3. Verification of output array shape (4, 2, num_samples) and finite values (no NaN / Inf).
 4. In-memory model caching via MODEL_CACHE (cache hits, precision isolation, eviction).
 5. Edge cases: audio shorter than segment length (343980 samples), zero-signal (silent) audio.
@@ -41,7 +41,7 @@ from gui_data.constants import (
 
 # Relative model path within workspace
 DEMUCS_ONNX_MODEL_PATH = os.path.join(
-    "models", "Demucs_Models", "v3_v4_repo", "htdemucs_ft_vocals.onnx"
+    "models", "Demucs_Models", "v3_v4_repo", "htdemucs.onnx"
 )
 
 
@@ -429,7 +429,7 @@ class TestDemucsONNXInferencePipeline(unittest.TestCase):
     def test_end_to_end_synthetic_stereo_sine_separation(self):
         """
         Separates a 2-second synthetic stereo sine wave at 44.1 kHz (88200 samples)
-        using models/Demucs_Models/v3_v4_repo/htdemucs_ft_vocals.onnx.
+        using models/Demucs_Models/v3_v4_repo/htdemucs.onnx.
         Verifies output shape (4, 2, 88200) and finite numerical values.
         """
         duration = 2.0
@@ -586,17 +586,16 @@ class TestSeperateDemucsClassIntegration(unittest.TestCase):
         self.assertTrue(np.isfinite(output).all())
 
 
-    def test_seperate_demucs_yaml_multi_stem_caching_isolation(self):
+    def test_seperate_demucs_yaml_monolithic_session_reuse(self):
         """
-        Verify that sequential separations with different stems under a YAML ensemble
-        (e.g., htdemucs_ft.yaml) resolve to distinct ONNX models and do NOT collide
-        in MODEL_CACHE, and that repeating the resident stem reuses the cached session.
+        Verify that sequential separations across different stems using monolithic
+        htdemucs.yaml all resolve to htdemucs.onnx and reuse the exact same resident
+        session from MODEL_CACHE without eviction or reload thrashing.
         """
-        yaml_path = os.path.join("models", "Demucs_Models", "v3_v4_repo", "htdemucs_ft.yaml")
+        yaml_path = os.path.join("models", "Demucs_Models", "v3_v4_repo", "htdemucs.yaml")
         if not os.path.isfile(yaml_path):
-            self.skipTest("htdemucs_ft.yaml ensemble configuration not found.")
+            self.skipTest("htdemucs.yaml configuration not found.")
 
-        # Ensure cache is fresh
         MODEL_CACHE.clear_all()
 
         import separate
@@ -612,7 +611,7 @@ class TestSeperateDemucsClassIntegration(unittest.TestCase):
             sep_vocals.write_audio = lambda *a, **k: None
             sep_vocals.seperate()
 
-            # Job 2: Target Drums stem
+            # Job 2: Target Drums stem - monolithic model reuses resident session
             md_drums = MockModelData(yaml_path)
             md_drums.primary_stem = "Drums"
             sep_drums = SeperateDemucs(md_drums, make_mock_process_data())
@@ -620,27 +619,14 @@ class TestSeperateDemucsClassIntegration(unittest.TestCase):
             sep_drums.write_audio = lambda *a, **k: None
             sep_drums.seperate()
 
-            # Assert distinct sessions were created and loaded
             self.assertIsNotNone(sep_vocals.demucs)
             self.assertIsNotNone(sep_drums.demucs)
-            self.assertIsNot(
+            self.assertTrue(sep_vocals.resolved_model_path.lower().endswith("htdemucs.onnx"))
+            self.assertTrue(sep_drums.resolved_model_path.lower().endswith("htdemucs.onnx"))
+            self.assertIs(
                 sep_vocals.demucs,
                 sep_drums.demucs,
-                "Cache collision: Drums reused the cached Vocals ONNX session!",
-            )
-            self.assertTrue(sep_vocals.resolved_model_path.endswith("htdemucs_ft_vocals.onnx"))
-            self.assertTrue(sep_drums.resolved_model_path.endswith("htdemucs_ft_drums.onnx"))
-
-            # Job 3: Repeat Drums stem - must hit cache and reuse resident Drums session
-            sep_drums_repeat = SeperateDemucs(md_drums, make_mock_process_data())
-            sep_drums_repeat.demix_demucs = lambda m: np.zeros((4, 2, 1000), dtype=np.float32)
-            sep_drums_repeat.write_audio = lambda *a, **k: None
-            sep_drums_repeat.seperate()
-
-            self.assertIs(
-                sep_drums.demucs,
-                sep_drums_repeat.demucs,
-                "Cache miss: Consecutive separation of same stem failed to reuse resident session!",
+                "Monolithic htdemucs.onnx should reuse the cached session across stem selections.",
             )
         finally:
             separate.prepare_mix = orig_prepare_mix
@@ -654,17 +640,18 @@ class TestSeperateDemucsClassIntegration(unittest.TestCase):
         cwd = os.getcwd()
         try:
             os.chdir("tests")
-            # Test YAML ensemble resolution from tests directory
-            resolved_path, fmt, stems = resolve_demucs_model("htdemucs_ft.yaml", primary_stem="Vocals")
+            # Test YAML resolution from tests directory
+            resolved_path, fmt, stems = resolve_demucs_model("htdemucs.yaml", primary_stem="Vocals")
             self.assertEqual(fmt, "yaml")
+            self.assertEqual(stems, {})
             self.assertTrue(os.path.isfile(resolved_path))
-            self.assertTrue(resolved_path.endswith("htdemucs_ft_vocals.onnx"))
+            self.assertTrue(resolved_path.lower().endswith("htdemucs.onnx"))
 
             # Test bare ONNX filename resolution from tests directory
-            resolved_onnx, fmt_onnx, _ = resolve_demucs_model("htdemucs_ft_vocals.onnx")
+            resolved_onnx, fmt_onnx, _ = resolve_demucs_model("htdemucs.onnx")
             self.assertEqual(fmt_onnx, "onnx")
             self.assertTrue(os.path.isfile(resolved_onnx))
-            self.assertTrue(resolved_onnx.endswith("htdemucs_ft_vocals.onnx"))
+            self.assertTrue(resolved_onnx.lower().endswith("htdemucs.onnx"))
         finally:
             os.chdir(cwd)
 

@@ -32,7 +32,7 @@ from tests.test_demucs_onnx import (
 )
 
 DEMUCS_ONNX_MODEL_PATH = os.path.join(
-    "models", "Demucs_Models", "v3_v4_repo", "htdemucs_ft_vocals.onnx"
+    "models", "Demucs_Models", "v3_v4_repo", "htdemucs.onnx"
 )
 
 _SHARED_SESSION = None
