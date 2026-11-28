@@ -137,7 +137,9 @@ To ensure testability and headless execution:
    - `separate.py` maintains an in-memory resident cache (`ModelCacheManager` / `MODEL_CACHE`) with `max_cached_models=1` to avoid reloading heavy models when running repeated chunks or identical models across tracks.
    - Cache entries track `(normalized_path, precision_mode, device_key)`, where `device_key` encodes the active compute device and requested Execution Provider ladder (`"cpu|CPUExecutionProvider"` vs `"cuda|...->..."`). Toggling GPU Conversion, switching Execution Providers, changing GPU device index, changing precision, or changing model triggers immediate eviction of the previous handle.
 
-3. **In-Memory FP16 Downcasting**:
+3. **In-Memory FP16 Downcasting & EP Memory/Cache Tuning**:
    - When Performance (FP16) mode is enabled on supported FP32 MDX-Net ONNX models, `onnxconverter_common.convert_float_to_float16` converts graphs entirely in system memory.
    - Converted bytes are passed directly to `ort.InferenceSession` as an in-memory byte buffer without writing temporary `.fp16.onnx` files to disk.
    - Demucs ONNX models (`ONNX-Demucs`) automatically remain in FP32 because in-memory FP16 graph conversion produces converter errors or numerically unstable NaN outputs.
+   - `CUDAExecutionProvider` sessions disable ORT's memory pattern planner (`SessionOptions.enable_mem_pattern = False`) alongside `arena_extend_strategy = kSameAsRequested` to prevent Run-2 contiguous allocation from doubling peak VRAM on top of Run-1 BFC Arena chunks.
+   - `NvTensorRTRTXExecutionProvider` sessions persist compiled engines as embedded EP Context models (`models/MDX_Net_Models/trt_cache/ep_context/*.ctx.onnx`) keyed by model identity, device, and runtime versions so subsequent loads bypass full graph compilation.
