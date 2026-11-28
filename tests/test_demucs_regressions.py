@@ -753,5 +753,173 @@ class TestDemucsPadAndCropSegmentRegression(unittest.TestCase):
         self.assertIn("htdemucs ONNX", SEGMENT_HELP)
 
 
+class TestLibrosaApiCompatibilityRegression(unittest.TestCase):
+    """Verify all librosa.resample, librosa.load, and librosa.stft calls conform to librosa >= 0.10 keyword-only API."""
+
+    def test_ast_no_positional_librosa_keyword_only_calls(self):
+        import ast
+
+        repo_root = Path(__file__).resolve().parent.parent
+        checked_funcs = {"resample", "load", "stft"}
+        violations = []
+
+        for rel_path in ("lib_v5/spec_utils.py", "separate.py"):
+            file_path = repo_root / rel_path
+            tree = ast.parse(file_path.read_text(encoding="utf-8"), filename=str(file_path))
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "librosa"
+                    and node.func.attr in checked_funcs
+                    and len(node.args) > 1
+                ):
+                    violations.append((rel_path, node.lineno, node.func.attr, len(node.args)))
+
+        self.assertEqual(
+            violations,
+            [],
+            f"Found librosa calls passing >1 positional arguments (breaks librosa >= 0.10): {violations}",
+        )
+
+    def test_change_pitch_semitones_and_demucs_pitch_shift_roundtrip(self):
+        from lib_v5 import spec_utils
+
+        sr = 44100
+        num_samples = sr // 2
+        t = np.linspace(0.0, 0.5, num_samples, endpoint=False, dtype=np.float32)
+        mix = np.stack(
+            [
+                0.4 * np.sin(2.0 * np.pi * 440.0 * t),
+                0.4 * np.cos(2.0 * np.pi * 660.0 * t),
+            ],
+            axis=0,
+        )
+
+        for shift in (-2, -1, 0, 1, 2):
+            with self.subTest(semitone_shift=shift):
+                shifted, new_sr = spec_utils.change_pitch_semitones(mix, sr, semitone_shift=shift)
+                self.assertEqual(shifted.shape[0], 2)
+                self.assertTrue(np.isfinite(shifted).all())
+                self.assertGreater(new_sr, 0.0)
+
+                md = MockModelData("htdemucs.onnx")
+                md.is_pitch_change = True
+                md.semitone_shift = shift
+                sep = SeperateDemucs(md, make_mock_process_data())
+                sep.demucs = _RecordingIdentityORTSession(segment_size=343980)
+
+                out = sep.demix_demucs(mix)
+                self.assertEqual(out.shape, (4, 2, num_samples))
+                self.assertTrue(np.isfinite(out).all())
+
+    def test_spec_utils_stft_and_multiband_resample_compatibility(self):
+        import soundfile as sf
+        from lib_v5 import spec_utils
+
+        wave = np.random.RandomState(42).randn(2, 4096).astype(np.float32) * 0.1
+
+        # 1. wave_to_spectrogram_old and stft helpers
+        spec_old = spec_utils.wave_to_spectrogram_old(wave, hop_length=512, n_fft=1024)
+        self.assertEqual(spec_old.shape[0], 2)
+        self.assertTrue(np.isfinite(spec_old).all())
+
+        spec_direct = spec_utils.stft(wave, nfft=1024, hl=512)
+        self.assertEqual(spec_direct.shape, spec_old.shape)
+
+        # 2. Multi-band VR model params exercising both separate.loading_mix, SeperateVR.loading_mix, and cmb_spectrogram_to_wave
+        mp = type(
+            "MockMP",
+            (),
+            {
+                "param": {
+                    "bins": 384,
+                    "reverse": False,
+                    "mid_side": False,
+                    "mid_side_b2": False,
+                    "stereo_w": False,
+                    "pre_filter_start": 0,
+                    "pre_filter_stop": 0,
+                    "band": {
+                        1: {
+                            "sr": 11025,
+                            "hl": 128,
+                            "n_fft": 256,
+                            "crop_start": 0,
+                            "crop_stop": 128,
+                            "lpf_start": 60,
+                            "lpf_stop": 100,
+                            "hpf_start": 0,
+                            "hpf_stop": 0,
+                            "res_type": "sinc_fastest",
+                        },
+                        2: {
+                            "sr": 22050,
+                            "hl": 256,
+                            "n_fft": 512,
+                            "crop_start": 0,
+                            "crop_stop": 128,
+                            "lpf_start": 80,
+                            "lpf_stop": 110,
+                            "hpf_start": 40,
+                            "hpf_stop": 20,
+                            "res_type": "sinc_fastest",
+                        },
+                        3: {
+                            "sr": 44100,
+                            "hl": 512,
+                            "n_fft": 1024,
+                            "crop_start": 0,
+                            "crop_stop": 128,
+                            "lpf_start": 0,
+                            "lpf_stop": 0,
+                            "hpf_start": 50,
+                            "hpf_stop": 25,
+                            "res_type": "sinc_fastest",
+                        },
+                    },
+                }
+            },
+        )()
+
+        # Exercises separate.loading_mix (line 2946) + spec_utils.wave_to_spectrogram (lines 274-275)
+        x_spec = separate.loading_mix(wave, mp)
+        self.assertEqual(x_spec.shape[0], 2)
+        self.assertGreaterEqual(x_spec.shape[1], 384)
+        self.assertTrue(np.isfinite(x_spec).all())
+
+        # Exercises spec_utils.cmb_spectrogram_to_wave lower + mid band resample (lines 340, 350)
+        reconstructed = spec_utils.cmb_spectrogram_to_wave(x_spec, mp, is_v51_model=True)
+        self.assertEqual(reconstructed.shape[0], 2)
+        self.assertTrue(np.isfinite(reconstructed).all())
+
+        # Exercises SeperateVR.loading_mix (librosa.load line 2595 + librosa.resample line 2604)
+        from gui_data.constants import VR_ARCH_TYPE
+
+        with tempfile.TemporaryDirectory() as td:
+            wav_path = os.path.join(td, "vr_test.wav")
+            sf.write(wav_path, wave.T, 44100)
+            md_vr = MockModelData("dummy_vr.pth")
+            md_vr.process_method = VR_ARCH_TYPE
+            md_vr.vr_model_param = mp
+            md_vr.is_vr_51_model = True
+            md_vr.is_gpu_conversion = -1
+            md_vr.is_high_end_process = "none"
+            md_vr.is_tta = False
+            md_vr.is_post_process = False
+            md_vr.aggression_setting = 0.05
+            md_vr.window_size = 512
+            md_vr.batch_size = 1
+            md_vr.post_process_threshold = 0.2
+            proc_vr = make_mock_process_data()
+            proc_vr["audio_file"] = wav_path
+            sep_vr = SeperateVR(md_vr, proc_vr)
+            vr_spec = sep_vr.loading_mix()
+            self.assertEqual(vr_spec.shape[0], 2)
+            self.assertEqual(vr_spec.shape[1], x_spec.shape[1])
+            self.assertTrue(np.isfinite(vr_spec).all())
+
+
 if __name__ == "__main__":
     unittest.main()
