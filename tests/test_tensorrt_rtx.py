@@ -21,6 +21,7 @@ from engine.tensorrt_rtx import (
     is_ort_gpu_available,
     is_trt_rtx_available,
     is_trt_rtx_installed,
+    resolve_ep_context_cache_path,
 )
 from install.install_record import read_install_record, write_install_record
 from separate import SmartPrecisionPolicy, create_onnx_session
@@ -130,6 +131,110 @@ class TensorRTRTXEngineTests(unittest.TestCase):
         policy_fp32 = SmartPrecisionPolicy(MODEL_PRECISION_FP32)
         self.assertTrue(policy_fp32.is_fp32)
         self.assertEqual(policy_fp32.effective_mode_for("ONNX"), "FP32")
+
+    def test_resolve_ep_context_cache_path_determinism_and_invalidation(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            # Non-existent file returns None (avoids creating cache artifacts for mock paths)
+            self.assertIsNone(resolve_ep_context_cache_path(tmp_path / "missing.onnx", cache_dir=tmp_path))
+            self.assertIsNone(resolve_ep_context_cache_path(b"", cache_dir=tmp_path))
+
+            model_file = tmp_path / "htdemucs.onnx"
+            model_file.write_bytes(b"v1-model-weights")
+
+            p1 = resolve_ep_context_cache_path(model_file, device_id=0, cache_dir=tmp_path, ort_version="1.24.4", plugin_version="0.4.0")
+            p2 = resolve_ep_context_cache_path(model_file, device_id=0, cache_dir=tmp_path, ort_version="1.24.4", plugin_version="0.4.0")
+            self.assertIsNotNone(p1)
+            self.assertEqual(p1, p2)
+            self.assertTrue(p1.name.startswith("htdemucs_"))
+            self.assertTrue(p1.name.endswith(".ctx.onnx"))
+            self.assertEqual(p1.parent, tmp_path / "ep_context")
+
+            # Changing model bytes or runtime version invalidates cache key
+            model_file.write_bytes(b"v2-model-weights-longer")
+            p3 = resolve_ep_context_cache_path(model_file, device_id=0, cache_dir=tmp_path, ort_version="1.24.4", plugin_version="0.4.0")
+            self.assertNotEqual(p1, p3)
+
+            p4 = resolve_ep_context_cache_path(model_file, device_id=0, cache_dir=tmp_path, ort_version="1.25.0", plugin_version="0.4.0")
+            self.assertNotEqual(p3, p4)
+
+            # In-memory bytes buffer produces content-addressed cache key
+            pb1 = resolve_ep_context_cache_path(b"fp16-bytes-a", model_name="Kim_Inst.onnx", cache_dir=tmp_path)
+            pb2 = resolve_ep_context_cache_path(b"fp16-bytes-b", model_name="Kim_Inst.onnx", cache_dir=tmp_path)
+            self.assertIsNotNone(pb1)
+            self.assertNotEqual(pb1, pb2)
+            self.assertTrue(pb1.name.startswith("Kim_Inst_"))
+
+    def test_create_trt_rtx_session_uses_ep_context_cache_and_recovers_from_corrupt_cache(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            model_file = tmp_path / "htdemucs.onnx"
+            model_file.write_bytes(b"dummy-onnx-model")
+
+            fake_dev = mock.MagicMock()
+            fake_dev.ep_name = "nv_tensorrt_rtx"
+            fake_dev.ep_metadata = {"version": "0.4.0"}
+            fake_plugin = mock.MagicMock()
+            fake_plugin.get_ep_name.return_value = "nv_tensorrt_rtx"
+
+            sentinel = mock.MagicMock()
+            sentinel.get_providers.return_value = ["nv_tensorrt_rtx"]
+
+            with mock.patch("engine.tensorrt_rtx.session.register_trt_rtx_libraries"), \
+                 mock.patch("onnxruntime.get_ep_devices", create=True, return_value=[fake_dev]), \
+                 mock.patch.dict("sys.modules", {"onnxruntime_ep_nv_tensorrt_rtx": fake_plugin}), \
+                 mock.patch("onnxruntime.SessionOptions") as mock_so_cls, \
+                 mock.patch("onnxruntime.InferenceSession", return_value=sentinel) as mock_sess:
+
+                # 1. Cold build: configures ep.context_enable/embed_mode/file_path
+                so_cold = mock.MagicMock()
+                mock_so_cls.return_value = so_cold
+                s1 = create_trt_rtx_session(model_file, device_id=0, cache_dir=tmp_path)
+                self.assertIs(s1, sentinel)
+                cfg_calls = {call.args[0]: call.args[1] for call in so_cold.add_session_config_entry.call_args_list}
+                self.assertEqual(cfg_calls.get("ep.context_enable"), "1")
+                self.assertEqual(cfg_calls.get("ep.context_embed_mode"), "1")
+                ctx_file = Path(cfg_calls["ep.context_file_path"])
+                self.assertEqual(mock_sess.call_args.args[0], model_file)
+
+                # Simulate ORT persisting the compiled EP Context file
+                ctx_file.parent.mkdir(parents=True, exist_ok=True)
+                ctx_file.write_bytes(b"cached-ep-context-bytes")
+
+                # 2. Warm hit: loads directly from ctx_file without re-dumping
+                mock_sess.reset_mock()
+                so_warm = mock.MagicMock()
+                mock_so_cls.return_value = so_warm
+                s2 = create_trt_rtx_session(model_file, device_id=0, cache_dir=tmp_path)
+                self.assertIs(s2, sentinel)
+                self.assertEqual(mock_sess.call_args.args[0], str(ctx_file))
+                so_warm.add_session_config_entry.assert_not_called()
+
+                # 3. Corrupt cache recovery: unlinks bad cache and rebuilds from original model_file
+                mock_sess.reset_mock()
+                mock_sess.side_effect = [RuntimeError("Corrupt EP context"), sentinel]
+                so_bad = mock.MagicMock()
+                so_rebuild = mock.MagicMock()
+                mock_so_cls.side_effect = [so_bad, so_rebuild]
+                s3 = create_trt_rtx_session(model_file, device_id=0, cache_dir=tmp_path)
+                self.assertIs(s3, sentinel)
+                self.assertEqual(mock_sess.call_count, 2)
+                self.assertEqual(mock_sess.call_args_list[0].args[0], str(ctx_file))
+                self.assertEqual(mock_sess.call_args_list[1].args[0], model_file)
+                self.assertFalse(ctx_file.exists())
+
+    def test_trt_cuda_fallback_disables_mem_pattern(self):
+        sentinel = mock.MagicMock()
+        sentinel.get_providers.return_value = [PROVIDER_CUDA, PROVIDER_CPU]
+        with mock.patch("engine.tensorrt_rtx.session.register_trt_rtx_libraries"), \
+             mock.patch("onnxruntime.get_ep_devices", create=True, return_value=[]), \
+             mock.patch("onnxruntime.get_available_providers", return_value=[PROVIDER_CUDA, PROVIDER_CPU]), \
+             mock.patch("onnxruntime.InferenceSession", return_value=sentinel) as mock_sess:
+            sess = create_trt_rtx_session("test_model.onnx", device_id=0)
+            self.assertIs(sess, sentinel)
+            called_so = mock_sess.call_args.kwargs.get("sess_options")
+            self.assertIsNotNone(called_so)
+            self.assertFalse(called_so.enable_mem_pattern)
 
 
 class InstallRecordTests(unittest.TestCase):

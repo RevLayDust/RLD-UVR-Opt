@@ -322,6 +322,33 @@ class TestDeviceAwareModelCacheAndCPUEnforcement(unittest.TestCase):
             providers=["CPUExecutionProvider"],
         )
 
+    def test_create_onnx_session_cuda_disables_mem_pattern_to_prevent_vram_doubling(self):
+        policy_fp32 = SmartPrecisionPolicy(MODEL_PRECISION_FP32)
+        fake_session = _MockORTSession(["CUDAExecutionProvider", "CPUExecutionProvider"])
+        cuda_providers = [
+            (
+                "CUDAExecutionProvider",
+                {
+                    "arena_extend_strategy": "kSameAsRequested",
+                    "cudnn_conv_algo_search": "HEURISTIC",
+                    "do_copy_in_default_stream": "True",
+                },
+            ),
+            "CPUExecutionProvider",
+        ]
+        with mock.patch.object(separate.ort, "InferenceSession", return_value=fake_session) as ort_mock:
+            sess = create_onnx_session(
+                "models/Demucs_Models/v3_v4_repo/htdemucs.onnx",
+                cuda_providers,
+                policy_fp32,
+            )
+
+        self.assertIs(sess, fake_session)
+        ort_mock.assert_called_once()
+        sess_options = ort_mock.call_args.kwargs.get("sess_options")
+        self.assertIsNotNone(sess_options)
+        self.assertFalse(sess_options.enable_mem_pattern)
+
     def test_separator_cache_device_keys_distinguish_cpu_and_gpu(self):
         for cls_type in (SeperateDemucs, SeperateMDX, SeperateMDXC, SeperateVR):
             md_cpu = MockModelData("dummy.onnx")
