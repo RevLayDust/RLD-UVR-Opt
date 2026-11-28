@@ -19,6 +19,7 @@ from .session import (
     build_trt_rtx_options,
     create_trt_rtx_session,
     get_default_cache_dir,
+    resolve_ep_context_cache_path,
 )
 
 __all__ = [
@@ -35,5 +36,6 @@ __all__ = [
     "build_trt_rtx_options",
     "create_trt_rtx_session",
     "get_default_cache_dir",
+    "resolve_ep_context_cache_path",
     "register_trt_rtx_libraries",
 ]

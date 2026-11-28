@@ -409,6 +409,25 @@ class AdaptiveChunkScheduler:
         else:
             return user_overlap # Keep user selection for small chunks
 
+def _build_onnx_session_options(providers):
+    """Build SessionOptions tuned for CUDAExecutionProvider.
+
+    Disables ORT's memory pattern planner when CUDAExecutionProvider is present
+    with kSameAsRequested arena growth to avoid Run-2 contiguous allocation
+    doubling peak VRAM on top of Run-1 BFC Arena chunks.
+    """
+    has_cuda = any(
+        (isinstance(p, tuple) and p[0] == 'CUDAExecutionProvider')
+        or (isinstance(p, str) and p == 'CUDAExecutionProvider')
+        for p in (providers or [])
+    )
+    if not has_cuda:
+        return None
+    sess_options = ort.SessionOptions()
+    sess_options.enable_mem_pattern = False
+    return sess_options
+
+
 def create_onnx_fp16_session(model_path, providers):
     import onnx
     from onnxconverter_common import float16
@@ -430,6 +449,9 @@ def create_onnx_fp16_session(model_path, providers):
 
     try:
         print(f"[PRECISION] Creating ONNX Runtime FP16 session from RAM ({len(serialized_fp16) / (1024 ** 2):.2f} MiB)...")
+        sess_options = _build_onnx_session_options(providers)
+        if sess_options is not None:
+            return ort.InferenceSession(serialized_fp16, sess_options=sess_options, providers=providers)
         return ort.InferenceSession(serialized_fp16, providers=providers)
     finally:
         del serialized_fp16
@@ -524,8 +546,12 @@ def create_onnx_session(model_path, providers, precision_policy, allow_fp16: boo
                 model_name=model_name,
             )
 
+    sess_options = _build_onnx_session_options(effective_providers)
     if not use_fp16:
-        session = ort.InferenceSession(model_path, providers=effective_providers)
+        if sess_options is not None:
+            session = ort.InferenceSession(model_path, sess_options=sess_options, providers=effective_providers)
+        else:
+            session = ort.InferenceSession(model_path, providers=effective_providers)
     else:
         try:
             session = create_onnx_fp16_session(model_path, effective_providers)
@@ -534,7 +560,10 @@ def create_onnx_session(model_path, providers, precision_policy, allow_fp16: boo
                 f"[PRECISION] In-memory FP16 conversion failed ({type(error).__name__}: {error}). "
                 "Falling back to the original FP32 ONNX model without writing a temporary file."
             )
-            session = ort.InferenceSession(model_path, providers=effective_providers)
+            if sess_options is not None:
+                session = ort.InferenceSession(model_path, sess_options=sess_options, providers=effective_providers)
+            else:
+                session = ort.InferenceSession(model_path, providers=effective_providers)
 
     if hasattr(session, 'get_providers'):
         print(f"[BACKEND] Active execution provider: {session.get_providers()}")
