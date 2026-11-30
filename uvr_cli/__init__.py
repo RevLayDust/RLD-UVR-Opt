@@ -18,7 +18,13 @@ _LAZY_EXPORTS = {
     "TelemetrySampler": (".telemetry", "TelemetrySampler"),
     "build_headless_model_data": (".model_resolver", "build_headless_model_data"),
     "collect_system_info": (".telemetry", "collect_system_info"),
+    "compute_bss_sir_sar_db": (".quality_metrics", "compute_bss_sir_sar_db"),
+    "compute_mix_consistency_snr_db": (".quality_metrics", "compute_mix_consistency_snr_db"),
+    "compute_sdr_db": (".quality_metrics", "compute_sdr_db"),
+    "compute_si_sdr_db": (".quality_metrics", "compute_si_sdr_db"),
     "compute_uvr_hash": (".model_resolver", "compute_uvr_hash"),
+    "confirm_experimental_bf16": (".cli", "confirm_experimental_bf16"),
+    "evaluate_separation_quality": (".quality_metrics", "evaluate_separation_quality"),
     "execute_inference": (".runner", "execute_inference"),
     "export_benchmark_csv": (".exporter", "export_benchmark_csv"),
     "export_benchmark_json": (".exporter", "export_benchmark_json"),
@@ -27,6 +33,8 @@ _LAZY_EXPORTS = {
     "get_existing_outputs": (".runner", "get_existing_outputs"),
     "get_expected_stem_paths": (".runner", "get_expected_stem_paths"),
     "list_available_models": (".model_resolver", "list_available_models"),
+    "normalize_backend_arg": (".cli", "normalize_backend_arg"),
+    "normalize_demucs_stem_arg": (".cli", "normalize_demucs_stem_arg"),
     "resolve_model_file": (".model_resolver", "resolve_model_file"),
     "sanitize_path": (".exporter", "sanitize_path"),
     "sync_cuda": (".telemetry", "sync_cuda"),
@@ -35,6 +43,7 @@ _LAZY_EXPORTS = {
 __all__ = sorted(list(_LAZY_EXPORTS.keys()) + ["__version__"])
 
 if TYPE_CHECKING:
+    from .cli import confirm_experimental_bf16, normalize_backend_arg, normalize_demucs_stem_arg
     from .engine import BenchmarkEngine
     from .exporter import export_benchmark_csv, export_benchmark_json, sanitize_path
     from .model_resolver import (
@@ -45,6 +54,13 @@ if TYPE_CHECKING:
         resolve_model_file,
     )
     from .progress import InferenceProgressBar
+    from .quality_metrics import (
+        compute_bss_sir_sar_db,
+        compute_mix_consistency_snr_db,
+        compute_sdr_db,
+        compute_si_sdr_db,
+        evaluate_separation_quality,
+    )
     from .runner import (
         InferenceResult,
         execute_inference,
