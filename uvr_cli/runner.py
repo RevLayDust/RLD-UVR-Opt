@@ -12,7 +12,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import soundfile as sf
 
-from gui_data.constants import DEMUCS_ARCH_TYPE, MDX_ARCH_TYPE, VR_ARCH_TYPE
+from gui_data.constants import ALL_STEMS, DEMUCS_ARCH_TYPE, MDX_ARCH_TYPE, VR_ARCH_TYPE
 from .model_resolver import HeadlessModelData
 
 
@@ -69,11 +69,17 @@ def get_expected_stem_paths(
     export_path = Path(export_dir).resolve()
 
     stems = []
-    # Demucs 4-stem or standard 2-stem
-    if getattr(model_data, "process_method", "") == DEMUCS_ARCH_TYPE and getattr(model_data, "is_4_stem_ensemble", False):
-        sources = getattr(model_data, "demucs_source_list", ["drums", "bass", "other", "vocals"])
-        for src in sources:
-            stems.append(src.capitalize())
+    # Demucs multi-stem (ALL_STEMS or 4-stem ensemble) vs single-stem / standard primary+secondary
+    if getattr(model_data, "process_method", "") == DEMUCS_ARCH_TYPE and (
+        getattr(model_data, "demucs_stems", None) == ALL_STEMS
+        or getattr(model_data, "is_4_stem_ensemble", False)
+    ):
+        source_map = getattr(model_data, "demucs_source_map", None)
+        if isinstance(source_map, dict) and source_map:
+            stems = list(source_map.keys())
+        else:
+            sources = getattr(model_data, "demucs_source_list", ["Bass", "Drums", "Other", "Vocals"])
+            stems = [src.capitalize() for src in sources]
     else:
         # Standard primary & secondary stems
         if not getattr(model_data, "is_secondary_stem_only", False) and getattr(model_data, "primary_stem", None):
@@ -185,7 +191,7 @@ def execute_inference(
         "audio_file": str(audio_path),
         "set_progress_bar": default_progress,
         "write_to_console": default_console,
-        "process_iteration": 0,
+        "process_iteration": lambda: None,
         "cached_source_callback": lambda process_method, model_name=None: (None, None),
         "cached_model_source_holder": lambda *args, **kwargs: None,
         "list_all_models": [],

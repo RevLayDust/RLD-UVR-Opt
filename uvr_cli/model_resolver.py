@@ -12,21 +12,23 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
-
-import yaml
-from ml_collections import ConfigDict
 
 from gui_data.constants import (
     ALL_STEMS,
     CKPT,
+    DEFAULT,
     DEMUCS_2_SOURCE,
     DEMUCS_2_SOURCE_MAPPER,
     DEMUCS_4_SOURCE,
+    DEMUCS_4_SOURCE_LIST,
     DEMUCS_4_SOURCE_MAPPER,
+    DEMUCS_6_SOURCE_LIST,
+    DEMUCS_6_SOURCE_MAPPER,
+    DEMUCS_6_STEM_MODEL,
     DEMUCS_ARCH_TYPE,
     DEMUCS_NEWER_TAGS,
     DEMUCS_UVR_MODEL,
@@ -44,7 +46,8 @@ from gui_data.constants import (
     MODEL_PRECISION_DEFAULT,
     MODEL_PRECISION_FP16,
     MODEL_PRECISION_FP32,
-    MODEL_PRECISION_BF16,
+    # Temporarily disabled: BF16 will be genuinely implemented once everything is stable.
+    # MODEL_PRECISION_BF16,
     MODEL_PRECISION_OPTIONS,
     NO_MODEL,
     ONNX,
@@ -55,6 +58,13 @@ from gui_data.constants import (
     YAML,
     normalize_model_precision,
     secondary_stem,
+)
+from .cli import (
+    _BF16_DISABLED_MESSAGE,
+    _EXPERIMENTAL_BF16_PRECISION,
+    is_bf16_precision_request,
+    normalize_backend_arg,
+    normalize_demucs_stem_arg,
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -195,11 +205,11 @@ class HeadlessModelData:
         # Demucs specific
         self.demucs_version: str = DEMUCS_V4
         self.demucs_stems: str = ALL_STEMS
-        self.demucs_source_list: List[str] = list(DEMUCS_4_SOURCE)
+        self.demucs_source_list: List[str] = list(DEMUCS_4_SOURCE_LIST)
         self.demucs_source_map: Dict[str, Any] = dict(DEMUCS_4_SOURCE_MAPPER)
         self.demucs_stem_count: int = 4
-        self.shifts: int = 2
-        self.segment: Any = "Default"
+        self.shifts: int = 0
+        self.segment: Any = DEFAULT
         self.is_split_mode: bool = True
         self.is_chunk_demucs: bool = False
         self.is_demucs_combine_stems: bool = False
@@ -221,63 +231,150 @@ def _load_json(path: Path) -> Dict[str, Any]:
     return {}
 
 
-def list_available_models() -> List[Dict[str, Any]]:
-    """Scan and list all installed ONNX models in MDX_Net_Models (non-recursive).
+def list_available_models(backend: str) -> List[Dict[str, Any]]:
+    """Discover installed ONNX models scoped strictly to the specified backend.
 
-    Per MVP spec §3.1, only `.onnx` files in `models/MDX_Net_Models` are
-    discovered.  Non-ONNX model formats are out of scope for this MVP.
+    Args:
+        backend: Mandatory backend name or alias ('mdx', 'mdx-net', 'mdxnet', 'demucs').
+                 Passing None or an unrecognized backend raises ValueError.
     """
+    norm_backend = normalize_backend_arg(backend)
     results: List[Dict[str, Any]] = []
 
-    if MDX_MODELS_DIR.is_dir():
-        for file in MDX_MODELS_DIR.iterdir():
-            if file.is_file() and file.suffix.lower() == ONNX:
+    if norm_backend == MDX_ARCH_TYPE:
+        if MDX_MODELS_DIR.is_dir():
+            files = sorted(MDX_MODELS_DIR.iterdir(), key=lambda p: p.name.lower())
+            for file in files:
+                if file.is_file() and file.suffix.lower() == ONNX:
+                    results.append({
+                        "name": file.name,
+                        "basename": file.stem,
+                        "path": str(file),
+                        "architecture": MDX_ARCH_TYPE,
+                        "size_mb": round(file.stat().st_size / (1024 * 1024), 2),
+                        "format": file.suffix.lower(),
+                    })
+        return results
+
+    if norm_backend == DEMUCS_ARCH_TYPE:
+        # Mirror separate.py monolithic Demucs ONNX discovery without importing separate.py:
+        # surface installed .onnx files only, hiding orphan .yaml configs and legacy .th checkpoints.
+        seen_paths: set[str] = set()
+        for search_dir in (DEMUCS_NEWER_REPO_DIR, DEMUCS_MODELS_DIR):
+            if not search_dir.is_dir():
+                continue
+            files = sorted(search_dir.iterdir(), key=lambda p: p.name.lower())
+            for file in files:
+                if not (file.is_file() and file.suffix.lower() == ONNX):
+                    continue
+                norm_key = os.path.normcase(os.path.normpath(os.path.abspath(str(file))))
+                if norm_key in seen_paths:
+                    continue
+                seen_paths.add(norm_key)
                 results.append({
                     "name": file.name,
                     "basename": file.stem,
                     "path": str(file),
-                    "architecture": MDX_ARCH_TYPE,
+                    "architecture": DEMUCS_ARCH_TYPE,
                     "size_mb": round(file.stat().st_size / (1024 * 1024), 2),
                     "format": file.suffix.lower(),
                 })
+        return results
 
-    return results
+    raise ValueError(f"Unsupported backend: '{backend}'")
 
 
-def resolve_model_file(model_identifier: str) -> Tuple[Path, str]:
-    """Resolve an ONNX model name or file path to an existing file and its architecture.
+def resolve_model_file(model_identifier: str, backend: str) -> Tuple[Path, str]:
+    """Resolve a model name, filename, or path strictly within the requested backend.
 
-    Per MVP spec §3.1, only `.onnx` files are accepted.  Non-ONNX model
-    extensions are rejected with a clear error.
+    Args:
+        model_identifier: Model filename, stem, YAML name (Demucs), or file path.
+        backend: Mandatory backend name or alias ('mdx', 'demucs').
     """
-    # 1. Direct path check
-    direct_path = Path(model_identifier).resolve()
-    if direct_path.is_file():
-        ext = direct_path.suffix.lower()
-        if ext != ONNX:
-            raise ValueError(
-                f"Non-ONNX model format '{ext}' is not supported in this MVP. "
-                f"Only .onnx models are accepted. Got: {direct_path.name}"
+    norm_backend = normalize_backend_arg(backend)
+    raw_ident = str(model_identifier).strip()
+    ident_path = Path(raw_ident)
+
+    if norm_backend == MDX_ARCH_TYPE:
+        # 1. Direct path check
+        direct_path = ident_path.resolve()
+        if direct_path.is_file():
+            ext = direct_path.suffix.lower()
+            if ext != ONNX:
+                raise ValueError(
+                    f"Non-ONNX model format '{ext}' is not supported for MDX-Net CLI inference. "
+                    f"Only .onnx models are accepted. Got: {direct_path.name}"
+                )
+            return direct_path, MDX_ARCH_TYPE
+
+        # 2. Search by filename or stem inside MDX_Net_Models
+        for candidate in (
+            MDX_MODELS_DIR / raw_ident,
+            MDX_MODELS_DIR / f"{raw_ident}.onnx",
+        ):
+            if candidate.is_file() and candidate.suffix.lower() == ONNX:
+                return candidate.resolve(), MDX_ARCH_TYPE
+
+        # 3. Fallback search through discovered MDX ONNX models
+        for m in list_available_models(MDX_ARCH_TYPE):
+            if raw_ident.lower() in (m["name"].lower(), m["basename"].lower()):
+                return Path(m["path"]).resolve(), MDX_ARCH_TYPE
+
+        raise FileNotFoundError(
+            f"MDX-Net ONNX model '{model_identifier}' could not be located in "
+            f"models/MDX_Net_Models/. Ensure the .onnx file is present."
+        )
+
+    if norm_backend == DEMUCS_ARCH_TYPE:
+        demucs_dirs: List[Path] = []
+        if ident_path.parent and str(ident_path.parent) != ".":
+            demucs_dirs.append(ident_path.parent.resolve())
+        demucs_dirs.extend([DEMUCS_NEWER_REPO_DIR, DEMUCS_MODELS_DIR])
+
+        # 1. Explicit YAML configuration -> resolve to backing monolithic <stem>.onnx
+        if ident_path.suffix.lower() in (YAML, ".yml"):
+            stem_base = ident_path.stem
+            mono_filename = f"{stem_base}.onnx"
+            for search_dir in demucs_dirs:
+                candidate = search_dir / mono_filename
+                if candidate.is_file():
+                    return candidate.resolve(), DEMUCS_ARCH_TYPE
+            raise FileNotFoundError(
+                f"Demucs ONNX weights '{mono_filename}' for '{ident_path.name}' could not be found "
+                f"in models/Demucs_Models/v3_v4_repo/. Ensure the monolithic .onnx file is installed."
             )
-        return direct_path, MDX_ARCH_TYPE
 
-    # 2. Search by filename or stem in MDX_Net_Models (.onnx only)
-    for candidate in [
-        MDX_MODELS_DIR / model_identifier,
-        MDX_MODELS_DIR / f"{model_identifier}.onnx",
-    ]:
-        if candidate.is_file() and candidate.suffix.lower() == ONNX:
-            return candidate, MDX_ARCH_TYPE
+        # 2. Direct path check
+        direct_path = ident_path.resolve()
+        if direct_path.is_file():
+            ext = direct_path.suffix.lower()
+            if ext != ONNX:
+                raise ValueError(
+                    f"Legacy or unsupported Demucs model format '{ext}' cannot be used in Demucs ONNX CLI mode. "
+                    f"Provide a monolithic .onnx file (or a .yaml backed by <name>.onnx). Got: {direct_path.name}"
+                )
+            return direct_path, DEMUCS_ARCH_TYPE
 
-    # 3. Fallback search through discovered ONNX models
-    for m in list_available_models():
-        if model_identifier.lower() in [m["name"].lower(), m["basename"].lower()]:
-            return Path(m["path"]), m["architecture"]
+        # 3. Search by filename or stem across Demucs model directories
+        for search_dir in (DEMUCS_NEWER_REPO_DIR, DEMUCS_MODELS_DIR):
+            for candidate in (
+                search_dir / raw_ident,
+                search_dir / f"{raw_ident}.onnx",
+            ):
+                if candidate.is_file() and candidate.suffix.lower() == ONNX:
+                    return candidate.resolve(), DEMUCS_ARCH_TYPE
 
-    raise FileNotFoundError(
-        f"ONNX model '{model_identifier}' could not be located in "
-        f"models/MDX_Net_Models/. Ensure the .onnx file is present."
-    )
+        # 4. Fallback search through discovered Demucs ONNX models
+        for m in list_available_models(DEMUCS_ARCH_TYPE):
+            if raw_ident.lower() in (m["name"].lower(), m["basename"].lower()):
+                return Path(m["path"]).resolve(), DEMUCS_ARCH_TYPE
+
+        raise FileNotFoundError(
+            f"Demucs ONNX model '{model_identifier}' could not be located in "
+            f"models/Demucs_Models/v3_v4_repo/. Ensure the monolithic .onnx file is present."
+        )
+
+    raise ValueError(f"Unsupported backend: '{backend}'")
 
 
 def parse_and_validate_device(device_str: str) -> Tuple[bool, str, str]:
@@ -309,12 +406,48 @@ def parse_and_validate_device(device_str: str) -> Tuple[bool, str, str]:
 
     if prefix == "trt_rtx":
         ep = "NvTensorRTRTXExecutionProvider"
-    elif prefix == "cuda":
-        ep = "CUDAExecutionProvider"
     else:
         ep = "CUDAExecutionProvider"
 
     return True, index, ep
+
+
+def _parse_mdx_segment_size(segment_size: Any) -> int:
+    raw = str(segment_size).strip()
+    try:
+        # Reject floats like '7.8' or non-numeric strings like 'Default' for MDX
+        if "." in raw:
+            raise ValueError()
+        parsed = int(raw)
+    except (ValueError, TypeError) as exc:
+        raise ValueError(
+            f"Invalid MDX-Net '--segment-size' value '{segment_size}'. Expected a positive integer (e.g. 256, 4000)."
+        ) from exc
+    if parsed <= 0:
+        raise ValueError(
+            f"Invalid MDX-Net '--segment-size' value '{segment_size}'. Value must be greater than 0."
+        )
+    return parsed
+
+
+def _parse_demucs_segment_size(segment_size: Any) -> Any:
+    raw = str(segment_size).strip()
+    if not raw or raw.lower() == DEFAULT.lower():
+        return DEFAULT
+    try:
+        val = float(raw)
+    except (ValueError, TypeError) as exc:
+        raise ValueError(
+            f"Invalid Demucs '--segment-size' value '{segment_size}'. "
+            "Expected 'Default', positive seconds (e.g. 2, 4, 7.8), or sample count (>= 1000)."
+        ) from exc
+    if not math.isfinite(val) or val <= 0.0:
+        raise ValueError(
+            f"Invalid Demucs '--segment-size' value '{segment_size}'. Value must be a positive number."
+        )
+    if val >= 1000.0 and val.is_integer():
+        return int(val)
+    return raw
 
 
 def build_headless_model_data(
@@ -322,12 +455,14 @@ def build_headless_model_data(
     architecture: str,
     precision: str = MODEL_PRECISION_DEFAULT,
     device: str = "cuda:0",
-    segment_size: Optional[int] = None,
+    segment_size: Optional[Any] = None,
     overlap: Optional[float] = None,
     batch_size: int = 1,
+    demucs_stems: Optional[str] = None,
+    allow_experimental_bf16: bool = False,
 ) -> HeadlessModelData:
     """Build a complete HeadlessModelData object configured for the requested model."""
-    model_path = model_path.resolve()
+    model_path = Path(model_path).resolve()
     model_name = model_path.name
     model_basename = model_path.stem
     model_hash = compute_uvr_hash(model_path)
@@ -353,15 +488,22 @@ def build_headless_model_data(
                 print("[BACKEND] TensorRT-RTX EP check failed. Falling back to CUDAExecutionProvider.")
                 chosen_ep = "CUDAExecutionProvider"
 
-    clean_prec = precision.strip().lower()
-    if clean_prec in ("fp32", "32"):
+    clean_prec = str(precision).strip().lower()
+    if is_bf16_precision_request(clean_prec):
+        if not allow_experimental_bf16:
+            raise ValueError(_BF16_DISABLED_MESSAGE)
+        precision = _EXPERIMENTAL_BF16_PRECISION
+    elif clean_prec in ("fp32", "32"):
         precision = MODEL_PRECISION_FP32
     elif clean_prec in ("fp16", "16"):
         precision = MODEL_PRECISION_FP16
-    elif clean_prec in ("bf16",):
-        precision = MODEL_PRECISION_BF16
+    # Temporarily disabled: BF16 will be genuinely implemented once everything is stable.
+    # elif clean_prec in ("bf16",):
+    #     precision = MODEL_PRECISION_BF16
 
     norm_precision = normalize_model_precision(precision)
+    if is_bf16_precision_request(norm_precision) and not allow_experimental_bf16:
+        raise ValueError(_BF16_DISABLED_MESSAGE)
 
     data = HeadlessModelData(
         process_method=architecture,
@@ -376,11 +518,6 @@ def build_headless_model_data(
     )
     data.execution_provider = chosen_ep
 
-
-    if segment_size is not None:
-        data.segment_size = segment_size
-        data.mdx_segment_size = segment_size
-
     if overlap is not None:
         data.overlap = overlap
         data.overlap_mdx = overlap
@@ -393,6 +530,11 @@ def build_headless_model_data(
     data.mdx_batch_size = batch_size
 
     if architecture == MDX_ARCH_TYPE:
+        if segment_size is not None:
+            mdx_seg = _parse_mdx_segment_size(segment_size)
+            data.segment_size = mdx_seg
+            data.mdx_segment_size = mdx_seg
+
         data.is_mdx_ckpt = model_name.endswith(CKPT)
 
         # Check for model settings in hash json, then model_data.json
@@ -407,6 +549,9 @@ def build_headless_model_data(
                 data.is_mdx_c = True
                 cfg_path = MDX_C_CONFIG_PATH / hash_data["config_yaml"]
                 if cfg_path.is_file():
+                    import yaml
+                    from ml_collections import ConfigDict
+
                     with cfg_path.open("r", encoding="utf-8") as f:
                         data.mdx_c_configs = ConfigDict(yaml.load(f, Loader=yaml.FullLoader))
                     target = getattr(data.mdx_c_configs.training, "target_instrument", None)
@@ -427,6 +572,9 @@ def build_headless_model_data(
         data.secondary_stem = secondary_stem(data.primary_stem)
 
     elif architecture == VR_ARCH_TYPE:
+        if segment_size is not None:
+            data.segment_size = _parse_mdx_segment_size(segment_size)
+
         hash_file = VR_HASH_DIR / f"{model_hash}.json"
         hash_data = _load_json(hash_file)
         if not hash_data:
@@ -452,13 +600,47 @@ def build_headless_model_data(
             if tag in model_name:
                 data.demucs_version = ver
 
-        if DEMUCS_UVR_MODEL in model_name:
+        lower_model = model_name.lower()
+        if DEMUCS_UVR_MODEL.lower() in lower_model:
             data.demucs_source_list = list(DEMUCS_2_SOURCE)
             data.demucs_source_map = dict(DEMUCS_2_SOURCE_MAPPER)
             data.demucs_stem_count = 2
+        elif DEMUCS_6_STEM_MODEL.lower() in lower_model:
+            data.demucs_source_list = list(DEMUCS_6_SOURCE_LIST)
+            data.demucs_source_map = dict(DEMUCS_6_SOURCE_MAPPER)
+            data.demucs_stem_count = 6
         else:
-            data.demucs_source_list = list(DEMUCS_4_SOURCE)
+            data.demucs_source_list = list(DEMUCS_4_SOURCE_LIST)
             data.demucs_source_map = dict(DEMUCS_4_SOURCE_MAPPER)
             data.demucs_stem_count = 4
+
+        chosen_stem = normalize_demucs_stem_arg(demucs_stems)
+        if chosen_stem == ALL_STEMS:
+            data.demucs_stems = ALL_STEMS
+            data.primary_stem = PRIMARY_STEM
+            data.secondary_stem = secondary_stem(PRIMARY_STEM)
+        else:
+            if chosen_stem not in data.demucs_source_map:
+                supported = ", ".join(data.demucs_source_map.keys())
+                raise ValueError(
+                    f"Stem '{chosen_stem}' is not supported by Demucs model '{model_name}'. "
+                    f"Supported stems: {supported}."
+                )
+            data.demucs_stems = chosen_stem
+            data.primary_stem = chosen_stem
+            data.secondary_stem = secondary_stem(chosen_stem)
+
+        data.segment = _parse_demucs_segment_size(segment_size) if segment_size is not None else DEFAULT
+        data.overlap = float(overlap) if overlap is not None else 0.25
+        data.shifts = 0
+        data.batch_size = 1
+
+        # Align reported precision with separate.py runtime policy (ONNX-Demucs executes at FP32)
+        if model_path.suffix.lower() == ONNX and data.model_precision != MODEL_PRECISION_FP32:
+            print(
+                f"[PRECISION] Demucs ONNX model '{model_name}' requires FP32 execution "
+                f"(requested '{data.model_precision}'). Normalizing effective precision to {MODEL_PRECISION_FP32}."
+            )
+            data.model_precision = MODEL_PRECISION_FP32
 
     return data
