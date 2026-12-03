@@ -42,6 +42,7 @@ from gui_data.constants import (
     DEMUCS_V4_TAG,
     DEMUCS_VERSION_MAPPER,
     INST_STEM,
+    M4A,
     MDX_ARCH_TYPE,
     MODEL_PRECISION_DEFAULT,
     MODEL_PRECISION_FP16,
@@ -49,12 +50,15 @@ from gui_data.constants import (
     # Temporarily disabled: BF16 will be genuinely implemented once everything is stable.
     # MODEL_PRECISION_BF16,
     MODEL_PRECISION_OPTIONS,
+    MP3,
     NO_MODEL,
     ONNX,
+    OPUS,
     PRIMARY_STEM,
     PTH,
     VOCAL_STEM,
     VR_ARCH_TYPE,
+    WAV,
     YAML,
     normalize_model_precision,
     secondary_stem,
@@ -65,6 +69,8 @@ from .cli import (
     is_bf16_precision_request,
     normalize_backend_arg,
     normalize_demucs_stem_arg,
+    normalize_output_format_arg,
+    resolve_effective_bitrate,
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -117,9 +123,12 @@ class HeadlessModelData:
         self.is_gpu_conversion: int = 0
         self.is_use_opencl: bool = False
         self.model_precision: str = MODEL_PRECISION_DEFAULT
-        self.save_format: str = "WAV"
+        self.save_format: str = WAV
         self.wav_type_set: str = "PCM_16"
         self.mp3_bit_set: str = "320k"
+        self.m4a_bit_set: str = "256k"
+        self.opus_bit_set: str = "192k"
+        self.output_bitrate: Optional[str] = None
         self.is_normalization: bool = False
         self.is_primary_stem_only: bool = False
         self.is_secondary_stem_only: bool = False
@@ -460,6 +469,8 @@ def build_headless_model_data(
     batch_size: int = 1,
     demucs_stems: Optional[str] = None,
     allow_experimental_bf16: bool = False,
+    save_format: str = WAV,
+    bitrate: str = "auto",
 ) -> HeadlessModelData:
     """Build a complete HeadlessModelData object configured for the requested model."""
     model_path = Path(model_path).resolve()
@@ -505,6 +516,9 @@ def build_headless_model_data(
     if is_bf16_precision_request(norm_precision) and not allow_experimental_bf16:
         raise ValueError(_BF16_DISABLED_MESSAGE)
 
+    norm_save_format = normalize_output_format_arg(save_format)
+    effective_bitrate = resolve_effective_bitrate(norm_save_format, bitrate)
+
     data = HeadlessModelData(
         process_method=architecture,
         model_path=str(model_path),
@@ -517,6 +531,14 @@ def build_headless_model_data(
         is_gpu_conversion=0 if is_gpu else -1,
     )
     data.execution_provider = chosen_ep
+    data.save_format = norm_save_format
+    data.output_bitrate = effective_bitrate
+    if norm_save_format == MP3 and effective_bitrate is not None:
+        data.mp3_bit_set = effective_bitrate
+    elif norm_save_format == M4A and effective_bitrate is not None:
+        data.m4a_bit_set = effective_bitrate
+    elif norm_save_format == OPUS and effective_bitrate is not None:
+        data.opus_bit_set = effective_bitrate
 
     if overlap is not None:
         data.overlap = overlap

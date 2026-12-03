@@ -34,7 +34,10 @@ _LAZY_EXPORTS = {
     "get_expected_stem_paths": (".runner", "get_expected_stem_paths"),
     "list_available_models": (".model_resolver", "list_available_models"),
     "normalize_backend_arg": (".cli", "normalize_backend_arg"),
+    "normalize_bitrate_arg": (".cli", "normalize_bitrate_arg"),
     "normalize_demucs_stem_arg": (".cli", "normalize_demucs_stem_arg"),
+    "normalize_output_format_arg": (".cli", "normalize_output_format_arg"),
+    "resolve_effective_bitrate": (".cli", "resolve_effective_bitrate"),
     "resolve_model_file": (".model_resolver", "resolve_model_file"),
     "sanitize_path": (".exporter", "sanitize_path"),
     "sync_cuda": (".telemetry", "sync_cuda"),
@@ -43,7 +46,14 @@ _LAZY_EXPORTS = {
 __all__ = sorted(list(_LAZY_EXPORTS.keys()) + ["__version__"])
 
 if TYPE_CHECKING:
-    from .cli import confirm_experimental_bf16, normalize_backend_arg, normalize_demucs_stem_arg
+    from .cli import (
+        confirm_experimental_bf16,
+        normalize_backend_arg,
+        normalize_bitrate_arg,
+        normalize_demucs_stem_arg,
+        normalize_output_format_arg,
+        resolve_effective_bitrate,
+    )
     from .engine import BenchmarkEngine
     from .exporter import export_benchmark_csv, export_benchmark_json, sanitize_path
     from .model_resolver import (

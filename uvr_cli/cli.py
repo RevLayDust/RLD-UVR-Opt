@@ -6,6 +6,9 @@
 from __future__ import annotations
 
 import argparse
+import os
+import re
+import shutil
 import sys
 import tempfile
 import time
@@ -18,8 +21,10 @@ from gui_data.constants import (
     BASS_STEM,
     DEMUCS_ARCH_TYPE,
     DRUM_STEM,
+    FLAC,
     GUITAR_STEM,
     INST_STEM,
+    M4A,
     MDX_ARCH_TYPE,
     # Temporarily disabled: BF16 will be genuinely implemented once everything is stable.
     # MODEL_PRECISION_BF16,
@@ -27,9 +32,13 @@ from gui_data.constants import (
     MODEL_PRECISION_FP16,
     MODEL_PRECISION_FP32,
     MODEL_PRECISION_OPTIONS,
+    MP3,
+    OPERATING_SYSTEM,
+    OPUS,
     OTHER_STEM,
     PIANO_STEM,
     VOCAL_STEM,
+    WAV,
 )
 
 # Canonical experimental BF16 label retained strictly for manual developer opt-in
@@ -67,6 +76,29 @@ _DEMUCS_STEM_ALIAS_MAP = {
     "inst": INST_STEM,
     "instrumental": INST_STEM,
 }
+
+_OUTPUT_FORMAT_ALIAS_MAP = {
+    "wav": WAV,
+    "flac": FLAC,
+    "mp3": MP3,
+    "m4a": M4A,
+    "aac": M4A,
+    "opus": OPUS,
+}
+
+_AUTO_BITRATE_DEFAULTS = {
+    MP3: "320k",
+    M4A: "256k",
+    OPUS: "192k",
+}
+
+_CODEC_BITRATE_BOUNDS_KBPS = {
+    MP3: (32, 320),
+    M4A: (32, 512),
+    OPUS: (16, 510),
+}
+
+_BITRATE_RE = re.compile(r"^([1-9][0-9]*)[kK]$")
 
 _BF16_DISABLED_MESSAGE = (
     "BF16 precision is temporarily disabled in uvr_cli until full BF16 support is stable. "
@@ -109,6 +141,81 @@ def normalize_demucs_stem_arg(stem_str: Optional[str]) -> str:
         f"Invalid Demucs stem '{stem_str}'. "
         "Valid choices: all, vocal, drums, bass, other, guitar, piano, instrumental."
     )
+
+
+def normalize_output_format_arg(format_str: str) -> str:
+    """Normalize CLI '--format' / '-f' output codec argument to a canonical UVR format string."""
+    if format_str is None or not isinstance(format_str, str) or not format_str.strip():
+        raise ValueError("Output format '--format' / '-f' cannot be empty. Valid formats: wav, flac, mp3, m4a, opus.")
+    clean = format_str.strip().lower()
+    if clean in _OUTPUT_FORMAT_ALIAS_MAP:
+        return _OUTPUT_FORMAT_ALIAS_MAP[clean]
+    raise ValueError(
+        f"Unsupported output format '{format_str}'. Valid choices: wav, flac, mp3, m4a (or aac), opus."
+    )
+
+
+def _argparse_format_type(value: str) -> str:
+    try:
+        return normalize_output_format_arg(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def normalize_bitrate_arg(bitrate_str: Optional[str]) -> str:
+    """Validate and normalize CLI '--bitrate' / '-br' argument ('auto' or '<N>k')."""
+    if bitrate_str is None or not str(bitrate_str).strip():
+        return "auto"
+    clean = str(bitrate_str).strip()
+    if clean.lower() == "auto":
+        return "auto"
+    match = _BITRATE_RE.match(clean)
+    if match:
+        return f"{int(match.group(1))}k"
+    raise ValueError(
+        f"Invalid bitrate '{bitrate_str}'. "
+        "Expected kilobits with 'k' suffix (e.g. '--bitrate 192k', '--bitrate 256k', '--bitrate 320k') or 'auto'."
+    )
+
+
+def _argparse_bitrate_type(value: str) -> str:
+    try:
+        return normalize_bitrate_arg(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def resolve_effective_bitrate(save_format: str, bitrate_arg: Optional[str] = "auto") -> Optional[str]:
+    """Resolve effective FFmpeg target bitrate for the chosen output format.
+
+    Returns None for lossless formats (WAV, FLAC) and a validated '<N>k' string for lossy formats.
+    """
+    norm_format = normalize_output_format_arg(save_format)
+    norm_bitrate = normalize_bitrate_arg(bitrate_arg)
+
+    if norm_format in (WAV, FLAC):
+        return None
+
+    if norm_bitrate == "auto":
+        return _AUTO_BITRATE_DEFAULTS[norm_format]
+
+    kbps = int(norm_bitrate[:-1])
+    min_kbps, max_kbps = _CODEC_BITRATE_BOUNDS_KBPS[norm_format]
+    if kbps < min_kbps or kbps > max_kbps:
+        raise ValueError(
+            f"Bitrate '{norm_bitrate}' is out of range for {norm_format}. "
+            f"Supported range: {min_kbps}k-{max_kbps}k (or 'auto')."
+        )
+    return norm_bitrate
+
+
+def _is_ffmpeg_available() -> bool:
+    """Check whether FFmpeg is reachable without importing heavy inference modules."""
+    if OPERATING_SYSTEM == "Darwin":
+        bundled = Path(__file__).resolve().parents[1] / "ffmpeg"
+        if bundled.is_file() and os.access(str(bundled), os.X_OK):
+            return True
+    return shutil.which("ffmpeg") is not None
 
 
 def is_bf16_precision_request(prec_arg: Optional[str]) -> bool:
@@ -291,6 +398,9 @@ def handle_run(args: argparse.Namespace) -> int:
     try:
         backend = normalize_backend_arg(args.backend)
         demucs_stems = _validate_and_resolve_stems(backend, getattr(args, "stems", None))
+        save_format = normalize_output_format_arg(getattr(args, "format", MP3))
+        norm_bitrate = normalize_bitrate_arg(getattr(args, "bitrate", "auto"))
+        effective_bitrate = resolve_effective_bitrate(save_format, norm_bitrate)
     except ValueError as val_err:
         print(f"[ERROR] {val_err}")
         return 1
@@ -299,6 +409,17 @@ def handle_run(args: argparse.Namespace) -> int:
     if prec_gate is None:
         return 1
     precision, allow_bf16 = prec_gate
+
+    if norm_bitrate != "auto" and save_format in (WAV, FLAC):
+        print(f"[INFO] '--bitrate {norm_bitrate}' is ignored for lossless format '{save_format}'.")
+
+    # Fail fast before loading heavy models if FFmpeg is missing for non-WAV output
+    if save_format != WAV and not _is_ffmpeg_available():
+        print(
+            f"[ERROR] FFmpeg executable was not found on PATH, which is required for '--format {save_format.lower()}'. "
+            "Install FFmpeg and add it to PATH, or use '--format wav'."
+        )
+        return 1
 
     try:
         model_path, arch = resolve_model_file(args.model, backend=backend)
@@ -313,6 +434,8 @@ def handle_run(args: argparse.Namespace) -> int:
             batch_size=args.batch_size,
             demucs_stems=demucs_stems,
             allow_experimental_bf16=allow_bf16,
+            save_format=save_format,
+            bitrate=norm_bitrate,
         )
     except (FileNotFoundError, ValueError) as err:
         print(f"[ERROR] {err}")
@@ -325,11 +448,19 @@ def handle_run(args: argparse.Namespace) -> int:
         print(f"[ERROR] Input audio file not found: {audio_path}")
         return 1
 
+    if effective_bitrate is None:
+        format_display = f"{model_data.save_format} (lossless)"
+    elif norm_bitrate == "auto":
+        format_display = f"{model_data.save_format} (bitrate: {effective_bitrate} [auto])"
+    else:
+        format_display = f"{model_data.save_format} (bitrate: {effective_bitrate})"
+
     print(f"Separating     : {audio_path.name}")
     print(f"Backend        : {arch}")
     if arch == DEMUCS_ARCH_TYPE:
         print(f"Stems          : {model_data.demucs_stems}")
     print(f"Precision      : {model_data.model_precision}")
+    print(f"Output format  : {format_display}")
     print(f"Output folder  : {output_dir}")
 
     # Check for existing conflicting output stems
@@ -584,6 +715,22 @@ def build_parser() -> argparse.ArgumentParser:
     _add_experimental_bf16_arguments(run_parser)
     run_parser.add_argument("--device", "-d", default="cuda:0", help="Target device: cuda[:N], trt_rtx[:N], cpu (default: cuda:0)")
     run_parser.add_argument("--output-dir", "-o", default="separated_outputs", help="Output directory for stems")
+    run_parser.add_argument(
+        "--format",
+        "-f",
+        default="mp3",
+        type=_argparse_format_type,
+        metavar="{wav,flac,mp3,m4a,opus}",
+        help="Output audio format/codec: wav, flac, mp3, m4a (aac), opus (default: mp3)",
+    )
+    run_parser.add_argument(
+        "--bitrate",
+        "-br",
+        default="auto",
+        type=_argparse_bitrate_type,
+        metavar="BITRATE",
+        help="Target bitrate for lossy formats with 'k' suffix (e.g. 192k, 256k, 320k) or 'auto' (default: auto)",
+    )
     run_parser.add_argument(
         "--segment-size",
         type=str,

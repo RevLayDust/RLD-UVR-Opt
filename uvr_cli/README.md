@@ -98,6 +98,21 @@ venv\Scripts\python.exe -m uvr_cli run `
     --device cuda:0
 ```
 
+#### Output format & bitrate examples (`--format` / `-f`, `--bitrate` / `-br`):
+```powershell
+# Default MP3 output (auto bitrate -> 320k)
+venv\Scripts\python.exe -m uvr_cli run -a "track.wav" -b demucs -m "htdemucs.onnx" --device trt_rtx:0
+
+# Export stems as M4A (AAC) at 256k
+venv\Scripts\python.exe -m uvr_cli run -a "track.wav" -b demucs -m "htdemucs.onnx" -f m4a -br 256k --device trt_rtx:0
+
+# Export vocal/instrumental stems as Opus at 192k
+venv\Scripts\python.exe -m uvr_cli run -a "track.wav" -b demucs -m "htdemucs.onnx" -s vocal -f opus -br 192k --device trt_rtx:0
+
+# Export lossless WAV or FLAC (--bitrate auto ignored)
+venv\Scripts\python.exe -m uvr_cli run -a "track.wav" -b mdx -m "UVR-MDX-NET-Inst_HQ_4.onnx" -f flac --device cuda:0
+```
+
 #### Parameters (`uvr_cli run`)
 
 | Option | Flag | Type | Default | Description |
@@ -111,6 +126,8 @@ venv\Scripts\python.exe -m uvr_cli run `
 | `--confirm-experimental-bf16` | | `Flag` | `False` | Non-interactive confirmation flag for experimental BF16 (only valid with `--enable-experimental-bf16`). |
 | `--device` | `-d` | `String` | `cuda:0` | Target execution device: `cuda[:N]`, `trt_rtx[:N]`, or `cpu`. |
 | `--output-dir` | `-o` | `Path` | `separated_outputs` | Output directory where separated stem files will be saved. |
+| `--format` | `-f` | `Choice` | `mp3` | Output audio format/codec: `wav`, `flac`, `mp3`, `m4a` (alias: `aac`), or `opus`. Requires FFmpeg on `PATH` for non-WAV formats. |
+| `--bitrate` | `-br` | `String` | `auto` | Target bitrate for lossy formats with `k` suffix (e.g. `192k`, `256k`, `320k`) or `auto`. Ignored for lossless `wav` and `flac`. |
 | `--segment-size` | | `String` | *Model Default* | **MDX-Net:** positive integer chunk size (e.g. `256`, `4000`). **Demucs:** `'Default'` (native 7.8s), pad-and-crop float seconds (e.g. `2`, `4`, `7.8`), or sample count (`>= 1000`, e.g. `343980`). |
 | `--overlap` | | `Float` | *Model Default* | Overlap ratio between adjacent chunks (e.g. `0.25`, `0.50`, `0.75`). |
 | `--batch-size` | | `Integer` | `1` | Number of chunks processed concurrently per forward pass (MDX-Net). |
@@ -123,6 +140,14 @@ venv\Scripts\python.exe -m uvr_cli run `
 | `cuda[:N]` | `CUDAExecutionProvider` | Requires NVIDIA GPU with CUDA (RTX 20+ / Turing and newer). Falls back to `CPUExecutionProvider` if CUDA is unavailable. |
 | `trt_rtx[:N]` | `NvTensorRTRTXExecutionProvider` | Requires NVIDIA RTX 30-series (Ampere, CC >= 8.0) or newer with the TensorRT-RTX EP installed. Uses persistent EP Context engine caching. Falls back to `CUDAExecutionProvider` if unsupported. |
 | `cpu` | `CPUExecutionProvider` | Universal multi-threaded CPU inference. |
+
+> [!NOTE]
+> **Output Format, `auto` Bitrate Resolution, & FFmpeg Requirements (`uvr_cli run`)**:
+> - `uvr_cli run` defaults to `--format mp3 --bitrate auto`.
+> - Deterministic `--bitrate auto` mapping: **`MP3 -> 320k`**, **`M4A (AAC) -> 256k`**, **`OPUS (libopus VBR) -> 192k`**, and **`WAV`/`FLAC -> lossless`**.
+> - Valid codec bitrate ranges when specifying `-br <N>k`: `MP3` (`32k`–`320k`), `M4A` (`32k`–`512k`), `OPUS` (`16k`–`510k`).
+> - Non-WAV output formats (`flac`, `mp3`, `m4a`, `opus`) require `ffmpeg` on `PATH` (checked immediately before model loading). Per RFC 7845, Opus operates internally at **48 kHz** and FFmpeg resamples automatically.
+> - `uvr_cli bench` and `uvr_cli smoke-test` always export lossless `WAV` internally so inference timing and objective DSP quality metrics remain uncontaminated.
 
 > [!WARNING]
 > **BF16 Precision Is Temporarily Disabled**:  

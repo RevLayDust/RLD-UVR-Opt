@@ -89,7 +89,7 @@ def get_expected_stem_paths(
 
     ext = ".wav"
     save_format = getattr(model_data, "save_format", "WAV").lower()
-    if save_format in ("mp3", "flac", "m4a"):
+    if save_format in ("mp3", "flac", "m4a", "opus"):
         ext = f".{save_format}"
 
     return [export_path / f"{audio_stem}_({stem}){ext}" for stem in stems]
