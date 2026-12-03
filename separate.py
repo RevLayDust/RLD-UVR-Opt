@@ -19,8 +19,9 @@ import numpy as np
 import torch
 import onnxruntime as ort
 import os
+import shutil
+import subprocess
 import warnings
-import pydub
 import soundfile as sf
 import lib_v5.mdxnet as MdxnetSet
 import math
@@ -656,8 +657,10 @@ class SeperateAttributes:
         self.model_name = model_data.model_name
         self.model_basename = model_data.model_basename
         self.wav_type_set = model_data.wav_type_set
-        self.mp3_bit_set = model_data.mp3_bit_set
-        self.save_format = model_data.save_format
+        self.mp3_bit_set = getattr(model_data, 'mp3_bit_set', '320k')
+        self.m4a_bit_set = getattr(model_data, 'm4a_bit_set', '256k')
+        self.opus_bit_set = getattr(model_data, 'opus_bit_set', '192k')
+        self.save_format = getattr(model_data, 'save_format', WAV)
         self.is_gpu_conversion = model_data.is_gpu_conversion
         self.is_normalization = model_data.is_normalization
         self.is_primary_stem_only = model_data.is_primary_stem_only if not self.is_secondary_model else model_data.is_primary_model_primary_stem_only
@@ -958,7 +961,13 @@ class SeperateAttributes:
             sf.write(path, source, samplerate, subtype=self.wav_type_set)
 
             if is_not_ensemble:
-                save_format(path, self.save_format, self.mp3_bit_set)
+                save_format(
+                    path,
+                    self.save_format,
+                    self.mp3_bit_set,
+                    self.m4a_bit_set,
+                    self.opus_bit_set,
+                )
 
         def save_voc_split_instrumental(stem_name, stem_source, is_inst_invert=False):
             inst_stem_name = "Instrumental (With Lead Vocals)" if stem_name == LEAD_VOCAL_STEM else "Instrumental (With Backing Vocals)"
@@ -2806,32 +2815,92 @@ def rerun_mp3(audio_file, sample_rate=44100):
 
     return librosa.load(audio_file, duration=track_length, mono=False, sr=sample_rate)[0]
 
-def save_format(audio_path, save_format, mp3_bit_set):
-    
-    if not save_format == WAV:
-        
-        if OPERATING_SYSTEM == 'Darwin':
-            FFMPEG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ffmpeg')
-            pydub.AudioSegment.converter = FFMPEG_PATH
-        
-        musfile = pydub.AudioSegment.from_wav(audio_path)
-        
-        if save_format == FLAC:
-            audio_path_flac = audio_path.replace(".wav", ".flac")
-            musfile.export(audio_path_flac, format="flac")  
-        
-        if save_format == MP3:
-            audio_path_mp3 = audio_path.replace(".wav", ".mp3")
+def resolve_ffmpeg_binary() -> str:
+    """Locate a usable FFmpeg executable across Windows, macOS, and Linux."""
+    if OPERATING_SYSTEM == 'Darwin':
+        bundled_ffmpeg = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ffmpeg')
+        if os.path.isfile(bundled_ffmpeg) and os.access(bundled_ffmpeg, os.X_OK):
+            return bundled_ffmpeg
+
+    ffmpeg_bin = shutil.which('ffmpeg')
+    if ffmpeg_bin:
+        return ffmpeg_bin
+
+    raise FileNotFoundError(
+        "FFmpeg executable was not found on PATH. "
+        "Install FFmpeg and ensure 'ffmpeg' is available on PATH to export non-WAV audio formats."
+    )
+
+
+def save_format(audio_path, save_format, mp3_bit_set='320k', m4a_bit_set='256k', opus_bit_set='192k'):
+    """Convert an intermediate WAV stem to the requested output format directly via FFmpeg.
+
+    Preserves the source WAV file whenever FFmpeg is unavailable or fails.
+    """
+    src_path = Path(audio_path)
+    target_format = str(save_format or WAV).strip().upper()
+    if target_format == WAV:
+        return str(src_path)
+
+    effective_mp3_br = str(mp3_bit_set or '320k').strip()
+    effective_m4a_br = str(m4a_bit_set or '256k').strip()
+    effective_opus_br = str(opus_bit_set or '192k').strip()
+
+    format_profiles = {
+        FLAC: ('.flac', ['-c:a', 'flac'], None),
+        MP3: (
+            '.mp3',
+            ['-c:a', 'libmp3lame', '-b:a', effective_mp3_br],
+            ['-b:a', effective_mp3_br],
+        ),
+        M4A: ('.m4a', ['-c:a', 'aac', '-b:a', effective_m4a_br, '-movflags', '+faststart'], None),
+        OPUS: ('.opus', ['-c:a', 'libopus', '-b:a', effective_opus_br, '-vbr', 'on'], None),
+    }
+
+    if target_format not in format_profiles:
+        raise ValueError(
+            f"Unsupported output audio format '{save_format}'. "
+            f"Supported formats: {WAV}, {FLAC}, {MP3}, {M4A}, {OPUS}."
+        )
+
+    ffmpeg_bin = resolve_ffmpeg_binary()
+    ext, codec_args, fallback_args = format_profiles[target_format]
+    dst_path = src_path.with_suffix(ext)
+
+    run_kwargs = {
+        'capture_output': True,
+        'text': True,
+        'check': False,
+    }
+    if OPERATING_SYSTEM == 'Windows' and hasattr(subprocess, 'CREATE_NO_WINDOW'):
+        run_kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
+
+    base_cmd = [ffmpeg_bin, '-y', '-hide_banner', '-loglevel', 'error', '-i', str(src_path)]
+    proc = subprocess.run(base_cmd + codec_args + [str(dst_path)], **run_kwargs)
+
+    if proc.returncode != 0 and fallback_args is not None:
+        proc = subprocess.run(base_cmd + fallback_args + [str(dst_path)], **run_kwargs)
+
+    if proc.returncode != 0 or not (dst_path.is_file() and dst_path.stat().st_size > 0):
+        # Clean up empty/partial target while preserving the original WAV stem intact
+        if dst_path != src_path and dst_path.is_file():
             try:
-                musfile.export(audio_path_mp3, format="mp3", bitrate=mp3_bit_set, codec="libmp3lame")
-            except Exception as e:
-                print(e)
-                musfile.export(audio_path_mp3, format="mp3", bitrate=mp3_bit_set)
-        
+                dst_path.unlink()
+            except OSError:
+                pass
+        stderr_msg = (proc.stderr or '').strip() or 'No stderr output returned by FFmpeg.'
+        raise RuntimeError(
+            f"FFmpeg failed converting '{src_path.name}' to {target_format} "
+            f"(exit code {proc.returncode}): {stderr_msg}"
+        )
+
+    if src_path != dst_path and src_path.is_file():
         try:
-            os.remove(audio_path)
-        except Exception as e:
-            print(e)
+            src_path.unlink()
+        except OSError as exc:
+            print(exc)
+
+    return str(dst_path)
             
 def pitch_shift(mix):
     new_sr = 31183

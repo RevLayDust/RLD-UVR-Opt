@@ -515,8 +515,12 @@ ADVANCED_SETTINGS = (ENSEMBLE_OPTION, MDX_OPTION, DEMUCS_OPTION, VR_OPTION, HELP
 WAV = 'WAV'
 FLAC = 'FLAC'
 MP3 = 'MP3'
+M4A = 'M4A'
+OPUS = 'OPUS'
 
 MP3_BIT_RATES = ('96k', '128k', '160k', '224k', '256k', '320k')
+M4A_BIT_RATES = ('96k', '128k', '160k', '192k', '256k', '320k')
+OPUS_BIT_RATES = ('64k', '96k', '128k', '160k', '192k', '256k', '320k')
 WAV_TYPE = ('PCM_U8', 'PCM_16', 'PCM_24', 'PCM_32', '32-bit Float', '64-bit Float')
 GPU_DEVICE_NUM_OPTS = (DEFAULT, '0', '1', '2', '3', '4', '5', '6', '7', '8')
 
@@ -663,6 +667,8 @@ DEFAULT_DATA = {
         'is_wav_ensemble': False,
         'is_create_model_folder': False,
         'mp3_bit_set': '320k',#
+        'm4a_bit_set': '256k',
+        'opus_bit_set': '192k',
         'semitone_shift': '0',#
         'save_format': WAV,
         'wav_type_set': 'PCM_16',
@@ -775,6 +781,8 @@ SETTING_CHECK = ('vr_model',
                'is_task_complete',
                'is_create_model_folder',
                'mp3_bit_set',#
+               'm4a_bit_set',
+               'opus_bit_set',
                'semitone_shift',#
                'save_format',
                'wav_type_set',
@@ -1176,6 +1184,23 @@ CHOOSE_MODEL_HELP = (
     'Choose the model associated with the selected processing method here.'
 )
 FORMAT_SETTING_HELP = 'Save Outputs As: '
+M4A_FORMAT_SETTING_HELP = (
+    'Save Outputs As: M4A (AAC)\n'
+    '• Encodes outputs using FFmpeg AAC with fast-start MP4 container.\n'
+    '• Configure bitrate preset in Settings -> Additional Settings.'
+)
+OPUS_FORMAT_SETTING_HELP = (
+    'Save Outputs As: OPUS\n'
+    '• Encodes outputs using FFmpeg libopus (VBR).\n'
+    '• Note: Per RFC 7845, Opus operates internally at 48 kHz (FFmpeg resamples automatically).\n'
+    '• Configure bitrate preset in Settings -> Additional Settings.'
+)
+MP3_BITRATE_HELP = 'Select target bitrate for MP3 (libmp3lame) output files.'
+M4A_BITRATE_HELP = 'Select target bitrate for M4A (AAC) output files.'
+OPUS_BITRATE_HELP = (
+    'Select target bitrate for Opus (libopus VBR) output files.\n'
+    'Note: Opus operates internally at 48 kHz (RFC 7845).'
+)
 SECONDARY_MODEL_ACTIVATE_HELP = (
     'When enabled, the application will perform an additional inference using the selected model(s) above.'
 )
@@ -1473,7 +1498,9 @@ MDXNET_TEXT = 'MDX-Net'
 MODEL_PARAMETERS_CHANGED_TEXT = 'Model Parameters Changed'
 MODEL_SAMPLE_MODE_SETTINGS_TEXT = 'Model Sample Mode Settings'
 MODEL_TEST_MODE_TEXT = 'Model Test Mode'
+M4A_BITRATE_TEXT = 'M4A (AAC) Bitrate'
 MP3_BITRATE_TEXT = 'Mp3 Bitrate'
+OPUS_BITRATE_TEXT = 'Opus Bitrate'
 NAME_SETTINGS_TEXT = 'Name Settings'
 NO_DEFINED_PARAMETERS_FOUND_TEXT = 'No Defined Parameters Found'
 NO_TEXT = 'No'
