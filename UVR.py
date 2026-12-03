@@ -377,6 +377,8 @@ class ModelData():
         ep_var = getattr(root, 'execution_provider_var', None)
         self.execution_provider = ep_var.get() if ep_var is not None else 'CUDAExecutionProvider'
         self.mp3_bit_set = root.mp3_bit_set_var.get()
+        self.m4a_bit_set = root.m4a_bit_set_var.get()
+        self.opus_bit_set = root.opus_bit_set_var.get()
         self.save_format = root.save_format_var.get()
         self.is_invert_spec = root.is_invert_spec_var.get()#
         self.is_mixer_mode = False#
@@ -772,6 +774,8 @@ class Ensembler():
         self.is_wav_ensemble = root.is_wav_ensemble_var.get()
         self.wav_type_set = root.wav_type_set
         self.mp3_bit_set = root.mp3_bit_set_var.get()
+        self.m4a_bit_set = root.m4a_bit_set_var.get()
+        self.opus_bit_set = root.opus_bit_set_var.get()
         self.save_format = root.save_format_var.get()
         if not is_manual_ensemble:
             os.mkdir(self.ensemble_folder_name)
@@ -798,11 +802,11 @@ class Ensembler():
         
         if len(stem_outputs) > 1:
             spec_utils.ensemble_inputs(stem_outputs, algorithm, self.is_normalization, self.wav_type_set, stem_save_path, is_wave=self.is_wav_ensemble)
-            save_format(stem_save_path, self.save_format, self.mp3_bit_set)
+            save_format(stem_save_path, self.save_format, self.mp3_bit_set, self.m4a_bit_set, self.opus_bit_set)
         
         if self.is_save_all_outputs_ensemble:
             for i in stem_outputs:
-                save_format(i, self.save_format, self.mp3_bit_set)
+                save_format(i, self.save_format, self.mp3_bit_set, self.m4a_bit_set, self.opus_bit_set)
         else:
             for i in stem_outputs:
                 try:
@@ -834,7 +838,7 @@ class Ensembler():
         algorithm_text = "" if is_bulk else f"_({root.choose_algorithm_var.get()})"
         stem_save_path = os.path.join('{}'.format(self.main_export_path),'{}{}{}.wav'.format(self.is_testing_audio, audio_file_base, algorithm_text))
         spec_utils.ensemble_inputs(audio_inputs, algorithm, self.is_normalization, self.wav_type_set, stem_save_path, is_wave=self.is_wav_ensemble)
-        save_format(stem_save_path, self.save_format, self.mp3_bit_set)
+        save_format(stem_save_path, self.save_format, self.mp3_bit_set, self.m4a_bit_set, self.opus_bit_set)
 
     def get_files_to_ensemble(self, folder="", prefix="", suffix=""):
         """Grab all the files to be ensembled"""
@@ -842,7 +846,13 @@ class Ensembler():
         return [os.path.join(folder, i) for i in os.listdir(folder) if i.startswith(prefix) and i.endswith(suffix)]
 
     def combine_audio(self, audio_inputs, audio_file_base):
-        save_format_ = lambda save_path:save_format(save_path, root.save_format_var.get(), root.mp3_bit_set_var.get())
+        save_format_ = lambda save_path:save_format(
+            save_path,
+            root.save_format_var.get(),
+            root.mp3_bit_set_var.get(),
+            root.m4a_bit_set_var.get(),
+            root.opus_bit_set_var.get(),
+        )
         spec_utils.combine_audio(audio_inputs, 
                                  os.path.join(self.main_export_path, f"{self.is_testing_audio}{audio_file_base}"), 
                                  self.wav_type_set,
@@ -856,7 +866,13 @@ class AudioTools():
         self.wav_type_set = root.wav_type_set
         self.is_normalization = root.is_normalization_var.get()
         self.is_testing_audio = f"{time_stamp}_" if root.is_testing_audio_var.get() else ''
-        self.save_format = lambda save_path:save_format(save_path, root.save_format_var.get(), root.mp3_bit_set_var.get())
+        self.save_format = lambda save_path:save_format(
+            save_path,
+            root.save_format_var.get(),
+            root.mp3_bit_set_var.get(),
+            root.m4a_bit_set_var.get(),
+            root.opus_bit_set_var.get(),
+        )
         self.align_window = TIME_WINDOW_MAPPER[root.time_window_var.get()]
         self.align_intro_val = INTRO_MAPPER[root.intro_analysis_var.get()]
         self.db_analysis_val = VOLUME_MAPPER[root.db_analysis_var.get()]
@@ -1718,17 +1734,36 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
         # -Create Widgets-
 
         ## Save Format
-        self.wav_button = ttk.Radiobutton(master=self.options_Frame, text=WAV, variable=self.save_format_var, value=WAV)
-        self.wav_button.place(x=RADIOBUTTON_X_WAV, y=RADIOBUTTON_Y, width=RADIOBUTTON_WIDTH, height=RADIOBUTTON_HEIGHT, relx=0, rely=0/self.COL2_ROWS, relwidth=1/3, relheight=1/self.COL2_ROWS)
+        self.save_format_Frame = ttk.Frame(master=self.options_Frame)
+        self.save_format_Frame.place(
+            x=RADIOBUTTON_FRAME_X,
+            y=RADIOBUTTON_Y,
+            height=RADIOBUTTON_HEIGHT,
+            relx=1.0,
+            rely=0/self.COL2_ROWS,
+            relheight=1/self.COL2_ROWS,
+            anchor='ne',
+        )
+
+        self.wav_button = ttk.Radiobutton(master=self.save_format_Frame, text=WAV, variable=self.save_format_var, value=WAV)
+        self.wav_button.pack(side=tk.LEFT, padx=(0, RADIOBUTTON_PADX))
         self.help_hints(self.wav_button, text=f'{FORMAT_SETTING_HELP}{WAV}')
 
-        self.flac_button = ttk.Radiobutton(master=self.options_Frame, text=FLAC, variable=self.save_format_var, value=FLAC)
-        self.flac_button.place(x=RADIOBUTTON_X_FLAC, y=RADIOBUTTON_Y, width=RADIOBUTTON_WIDTH, height=RADIOBUTTON_HEIGHT, relx=1/3, rely=0/self.COL2_ROWS, relwidth=1/3, relheight=1/self.COL2_ROWS)
+        self.flac_button = ttk.Radiobutton(master=self.save_format_Frame, text=FLAC, variable=self.save_format_var, value=FLAC)
+        self.flac_button.pack(side=tk.LEFT, padx=(0, RADIOBUTTON_PADX))
         self.help_hints(self.flac_button, text=f'{FORMAT_SETTING_HELP}{FLAC}')
 
-        self.mp3_button = ttk.Radiobutton(master=self.options_Frame, text=MP3, variable=self.save_format_var, value=MP3)
-        self.mp3_button.place(x=RADIOBUTTON_X_MP3, y=RADIOBUTTON_Y, width=RADIOBUTTON_WIDTH, height=RADIOBUTTON_HEIGHT, relx=2/3, rely=0/self.COL2_ROWS, relwidth=1/3, relheight=1/self.COL2_ROWS)
+        self.mp3_button = ttk.Radiobutton(master=self.save_format_Frame, text=MP3, variable=self.save_format_var, value=MP3)
+        self.mp3_button.pack(side=tk.LEFT, padx=(0, RADIOBUTTON_PADX))
         self.help_hints(self.mp3_button, text=f'{FORMAT_SETTING_HELP}{MP3}')
+
+        self.m4a_button = ttk.Radiobutton(master=self.save_format_Frame, text=M4A, variable=self.save_format_var, value=M4A)
+        self.m4a_button.pack(side=tk.LEFT, padx=(0, RADIOBUTTON_PADX))
+        self.help_hints(self.m4a_button, text=M4A_FORMAT_SETTING_HELP)
+
+        self.opus_button = ttk.Radiobutton(master=self.save_format_Frame, text=OPUS, variable=self.save_format_var, value=OPUS)
+        self.opus_button.pack(side=tk.LEFT, padx=(0, 0))
+        self.help_hints(self.opus_button, text=OPUS_FORMAT_SETTING_HELP)
 
         # Choose Conversion Method
         self.chosen_process_method_Label = self.main_window_LABEL_SET(self.options_Frame, CHOOSE_PROC_METHOD_MAIN_LABEL)
@@ -3349,18 +3384,39 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
         
         audio_format_title_Label = self.menu_title_LABEL_SET(settings_menu_format_Frame, AUDIO_FORMAT_SETTINGS_TEXT, width=20)
         audio_format_title_Label.grid(pady=MENU_PADDING_2)
-        
-        wav_type_set_Label = self.menu_sub_LABEL_SET(settings_menu_format_Frame, WAV_TYPE_TEXT)
-        wav_type_set_Label.grid(pady=MENU_PADDING_1)
-        
-        wav_type_set_Option = ComboBoxMenu(settings_menu_format_Frame, textvariable=self.wav_type_set_var, values=WAV_TYPE, width=HELP_HINT_CHECKBOX_WIDTH)
-        wav_type_set_Option.grid(padx=20,pady=MENU_PADDING_1)
-        
-        mp3_bit_set_Label = self.menu_sub_LABEL_SET(settings_menu_format_Frame, MP3_BITRATE_TEXT)
-        mp3_bit_set_Label.grid(pady=MENU_PADDING_1)
-        
-        mp3_bit_set_Option = ComboBoxMenu(settings_menu_format_Frame, textvariable=self.mp3_bit_set_var, values=MP3_BIT_RATES, width=HELP_HINT_CHECKBOX_WIDTH)
-        mp3_bit_set_Option.grid(padx=20,pady=MENU_PADDING_1)
+
+        audio_format_grid_Frame = ttk.Frame(settings_menu_format_Frame)
+        audio_format_grid_Frame.grid(pady=MENU_PADDING_1)
+
+        wav_type_set_Label = self.menu_sub_LABEL_SET(audio_format_grid_Frame, WAV_TYPE_TEXT)
+        wav_type_set_Label.grid(row=0, column=0, padx=10, pady=MENU_PADDING_1)
+
+        wav_type_set_Option = ComboBoxMenu(audio_format_grid_Frame, textvariable=self.wav_type_set_var, values=WAV_TYPE, width=HELP_HINT_CHECKBOX_WIDTH)
+        wav_type_set_Option.grid(row=1, column=0, padx=10, pady=MENU_PADDING_1)
+
+        m4a_bit_set_Label = self.menu_sub_LABEL_SET(audio_format_grid_Frame, M4A_BITRATE_TEXT)
+        m4a_bit_set_Label.grid(row=0, column=1, padx=10, pady=MENU_PADDING_1)
+
+        m4a_bit_set_Option = ComboBoxMenu(audio_format_grid_Frame, textvariable=self.m4a_bit_set_var, values=M4A_BIT_RATES, width=HELP_HINT_CHECKBOX_WIDTH)
+        m4a_bit_set_Option.grid(row=1, column=1, padx=10, pady=MENU_PADDING_1)
+        self.help_hints(m4a_bit_set_Label, text=M4A_BITRATE_HELP)
+        self.help_hints(m4a_bit_set_Option, text=M4A_BITRATE_HELP)
+
+        mp3_bit_set_Label = self.menu_sub_LABEL_SET(audio_format_grid_Frame, MP3_BITRATE_TEXT)
+        mp3_bit_set_Label.grid(row=2, column=0, padx=10, pady=MENU_PADDING_1)
+
+        mp3_bit_set_Option = ComboBoxMenu(audio_format_grid_Frame, textvariable=self.mp3_bit_set_var, values=MP3_BIT_RATES, width=HELP_HINT_CHECKBOX_WIDTH)
+        mp3_bit_set_Option.grid(row=3, column=0, padx=10, pady=MENU_PADDING_1)
+        self.help_hints(mp3_bit_set_Label, text=MP3_BITRATE_HELP)
+        self.help_hints(mp3_bit_set_Option, text=MP3_BITRATE_HELP)
+
+        opus_bit_set_Label = self.menu_sub_LABEL_SET(audio_format_grid_Frame, OPUS_BITRATE_TEXT)
+        opus_bit_set_Label.grid(row=2, column=1, padx=10, pady=MENU_PADDING_1)
+
+        opus_bit_set_Option = ComboBoxMenu(audio_format_grid_Frame, textvariable=self.opus_bit_set_var, values=OPUS_BIT_RATES, width=HELP_HINT_CHECKBOX_WIDTH)
+        opus_bit_set_Option.grid(row=3, column=1, padx=10, pady=MENU_PADDING_1)
+        self.help_hints(opus_bit_set_Label, text=OPUS_BITRATE_HELP)
+        self.help_hints(opus_bit_set_Option, text=OPUS_BITRATE_HELP)
 
         audio_format_title_Label = self.menu_title_LABEL_SET(settings_menu_format_Frame, GENERAL_PROCESS_SETTINGS_TEXT)
         audio_format_title_Label.grid(pady=MENU_PADDING_2)
@@ -6946,8 +7002,10 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
 
         #Shared Vars
         self.semitone_shift_var = tk.StringVar(value=data['semitone_shift'])
-        self.mp3_bit_set_var = tk.StringVar(value=data['mp3_bit_set'])
-        self.save_format_var = tk.StringVar(value=data['save_format'])
+        self.mp3_bit_set_var = tk.StringVar(value=data.get('mp3_bit_set', DEFAULT_DATA['mp3_bit_set']))
+        self.m4a_bit_set_var = tk.StringVar(value=data.get('m4a_bit_set', DEFAULT_DATA['m4a_bit_set']))
+        self.opus_bit_set_var = tk.StringVar(value=data.get('opus_bit_set', DEFAULT_DATA['opus_bit_set']))
+        self.save_format_var = tk.StringVar(value=data.get('save_format', DEFAULT_DATA['save_format']))
         self.wav_type_set_var = tk.StringVar(value=data['wav_type_set'])#
         self.device_set_var = tk.StringVar(value=data['device_set'])#
         self.execution_provider_var = tk.StringVar(value=data.get('execution_provider', 'CUDAExecutionProvider'))
@@ -7097,9 +7155,11 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
             self.is_accept_any_input_var.set(loaded_setting["is_accept_any_input"])
             self.is_task_complete_var.set(loaded_setting['is_task_complete'])
             self.is_create_model_folder_var.set(loaded_setting['is_create_model_folder'])
-            self.mp3_bit_set_var.set(loaded_setting['mp3_bit_set'])
+            self.mp3_bit_set_var.set(loaded_setting.get('mp3_bit_set', DEFAULT_DATA['mp3_bit_set']))
+            self.m4a_bit_set_var.set(loaded_setting.get('m4a_bit_set', DEFAULT_DATA['m4a_bit_set']))
+            self.opus_bit_set_var.set(loaded_setting.get('opus_bit_set', DEFAULT_DATA['opus_bit_set']))
             self.semitone_shift_var.set(loaded_setting['semitone_shift'])#
-            self.save_format_var.set(loaded_setting['save_format'])
+            self.save_format_var.set(loaded_setting.get('save_format', DEFAULT_DATA['save_format']))
             self.wav_type_set_var.set(loaded_setting['wav_type_set'])#
             self.device_set_var.set(loaded_setting['device_set'])#
             self.execution_provider_var.set(loaded_setting.get('execution_provider', 'CUDAExecutionProvider'))
@@ -7239,6 +7299,8 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
             'is_wav_ensemble': self.is_wav_ensemble_var.get(),#
             'is_create_model_folder': self.is_create_model_folder_var.get(),
             'mp3_bit_set': self.mp3_bit_set_var.get(),
+            'm4a_bit_set': self.m4a_bit_set_var.get(),
+            'opus_bit_set': self.opus_bit_set_var.get(),
             'semitone_shift': self.semitone_shift_var.get(),#
             'save_format': self.save_format_var.get(),
             'wav_type_set': self.wav_type_set_var.get(),#
