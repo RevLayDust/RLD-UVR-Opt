@@ -25,15 +25,20 @@ from gui_data.constants import (
     DEMUCS_6_SOURCE_MAPPER,
     DEMUCS_ARCH_TYPE,
     DRUM_STEM,
+    FLAC,
     GUITAR_STEM,
     INST_STEM,
+    M4A,
     MDX_ARCH_TYPE,
     MODEL_PRECISION_FP16,
     MODEL_PRECISION_FP32,
+    MP3,
+    OPUS,
     OTHER_STEM,
     PIANO_STEM,
     PRIMARY_STEM,
     VOCAL_STEM,
+    WAV,
 )
 from uvr_cli.cli import (
     build_parser,
@@ -44,8 +49,11 @@ from uvr_cli.cli import (
     handle_run,
     handle_smoke_test,
     normalize_backend_arg,
+    normalize_bitrate_arg,
     normalize_cli_precision,
     normalize_demucs_stem_arg,
+    normalize_output_format_arg,
+    resolve_effective_bitrate,
 )
 from uvr_cli.exporter import CSV_FIELDS, export_benchmark_csv, export_benchmark_json, sanitize_path
 from uvr_cli.model_resolver import (
@@ -1079,7 +1087,10 @@ class BenchmarkCLITests(unittest.TestCase):
         self.assertEqual(uvr_cli.__version__, "2.0.0")
         self.assertTrue(callable(uvr_cli.resolve_model_file))
         self.assertTrue(callable(uvr_cli.normalize_backend_arg))
+        self.assertTrue(callable(uvr_cli.normalize_bitrate_arg))
         self.assertTrue(callable(uvr_cli.normalize_demucs_stem_arg))
+        self.assertTrue(callable(uvr_cli.normalize_output_format_arg))
+        self.assertTrue(callable(uvr_cli.resolve_effective_bitrate))
         self.assertTrue(callable(uvr_cli.confirm_experimental_bf16))
         self.assertTrue(callable(uvr_cli.evaluate_separation_quality))
         self.assertTrue(callable(uvr_cli.InferenceProgressBar))
@@ -1132,6 +1143,288 @@ class BenchmarkCLITests(unittest.TestCase):
                 content,
                 f"Missing copyright notice in {py_file.name}",
             )
+
+    def test_cli_format_and_bitrate_defaults_and_aliases(self):
+        """Verify run defaults (-f mp3, -br auto), codec aliases, -b/-br coexistence, and validation."""
+        parser = build_parser()
+
+        # Default run format is MP3 and bitrate is 'auto'
+        args_default = parser.parse_args(["run", "-b", "demucs", "-a", "track.wav", "-m", "htdemucs.onnx"])
+        self.assertEqual(args_default.format, MP3)
+        self.assertEqual(args_default.bitrate, "auto")
+
+        # Coexistence of -b (backend) and -br (bitrate) together with -f (format)
+        args_coexist = parser.parse_args([
+            "run", "-b", "demucs", "-a", "track.wav", "-m", "htdemucs.onnx", "-f", "opus", "-br", "192k",
+        ])
+        self.assertEqual(args_coexist.backend, DEMUCS_ARCH_TYPE)
+        self.assertEqual(args_coexist.format, OPUS)
+        self.assertEqual(args_coexist.bitrate, "192k")
+
+        # Case-insensitive format aliases
+        for raw_fmt, expected_fmt in (
+            ("wav", WAV),
+            ("WAV", WAV),
+            ("flac", FLAC),
+            ("mp3", MP3),
+            ("m4a", M4A),
+            ("aac", M4A),
+            ("AAC", M4A),
+            ("opus", OPUS),
+            ("OPUS", OPUS),
+        ):
+            self.assertEqual(normalize_output_format_arg(raw_fmt), expected_fmt)
+            parsed = parser.parse_args([
+                "run", "-b", "mdx", "-a", "track.wav", "-m", "model.onnx", "--format", raw_fmt,
+            ])
+            self.assertEqual(parsed.format, expected_fmt)
+
+        # Invalid formats rejected
+        for bad_fmt in ("wma", "ogg", "alac"):
+            with self.assertRaises(ValueError):
+                normalize_output_format_arg(bad_fmt)
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as ctx:
+                    parser.parse_args(["run", "-b", "mdx", "-a", "track.wav", "-m", "m.onnx", "-f", bad_fmt])
+            self.assertNotEqual(ctx.exception.code, 0)
+
+        # Valid bitrates
+        for raw_br, expected_br in (
+            ("auto", "auto"),
+            ("AUTO", "auto"),
+            ("64k", "64k"),
+            ("192k", "192k"),
+            ("256K", "256k"),
+            ("320k", "320k"),
+        ):
+            self.assertEqual(normalize_bitrate_arg(raw_br), expected_br)
+            parsed = parser.parse_args([
+                "run", "-b", "demucs", "-a", "track.wav", "-m", "htdemucs.onnx", "-br", raw_br,
+            ])
+            self.assertEqual(parsed.bitrate, expected_br)
+
+        # Invalid bitrates rejected (missing 'k', zero, negative, non-numeric)
+        for bad_br in ("192", "0k", "-128k", "abc", "192kbps", "12.5k"):
+            with self.assertRaises(ValueError):
+                normalize_bitrate_arg(bad_br)
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as ctx:
+                    parser.parse_args([
+                        "run", "-b", "demucs", "-a", "track.wav", "-m", "htdemucs.onnx", f"--bitrate={bad_br}",
+                    ])
+            self.assertNotEqual(ctx.exception.code, 0)
+
+    def test_bitrate_auto_resolution_and_codec_bounds(self):
+        """Verify deterministic 'auto' bitrate mapping and codec-specific range validation."""
+        self.assertEqual(resolve_effective_bitrate(MP3, "auto"), "320k")
+        self.assertEqual(resolve_effective_bitrate(M4A, "auto"), "256k")
+        self.assertEqual(resolve_effective_bitrate(OPUS, "auto"), "192k")
+        self.assertIsNone(resolve_effective_bitrate(WAV, "auto"))
+        self.assertIsNone(resolve_effective_bitrate(FLAC, "auto"))
+        self.assertIsNone(resolve_effective_bitrate(FLAC, "192k"))
+
+        # Valid explicit bitrates
+        self.assertEqual(resolve_effective_bitrate("mp3", "192k"), "192k")
+        self.assertEqual(resolve_effective_bitrate("aac", "320k"), "320k")
+        self.assertEqual(resolve_effective_bitrate("opus", "96k"), "96k")
+
+        # Out-of-range bitrates per codec
+        for fmt, bad_br in (
+            (MP3, "16k"),
+            (MP3, "512k"),
+            (M4A, "16k"),
+            (M4A, "640k"),
+            (OPUS, "8k"),
+            (OPUS, "640k"),
+        ):
+            with self.assertRaises(ValueError):
+                resolve_effective_bitrate(fmt, bad_br)
+
+    def test_headless_model_data_and_expected_stem_paths_for_m4a_and_opus(self):
+        """Verify build_headless_model_data() and get_expected_stem_paths() across all output codecs."""
+        htdemucs_path, _ = resolve_model_file("htdemucs.onnx", backend="demucs")
+
+        # Default remains lossless WAV (preserving bench / smoke-test contract)
+        with contextlib.redirect_stdout(io.StringIO()):
+            md_default = build_headless_model_data(
+                model_path=htdemucs_path,
+                architecture=DEMUCS_ARCH_TYPE,
+                precision="fp32",
+                device="cpu",
+            )
+        self.assertEqual(md_default.save_format, WAV)
+        self.assertIsNone(md_default.output_bitrate)
+
+        # M4A explicit bitrate
+        md_m4a = build_headless_model_data(
+            model_path=htdemucs_path,
+            architecture=DEMUCS_ARCH_TYPE,
+            precision="fp32",
+            device="cpu",
+            save_format="m4a",
+            bitrate="192k",
+        )
+        self.assertEqual(md_m4a.save_format, M4A)
+        self.assertEqual(md_m4a.m4a_bit_set, "192k")
+        self.assertEqual(md_m4a.output_bitrate, "192k")
+
+        # Opus auto bitrate -> 192k
+        md_opus = build_headless_model_data(
+            model_path=htdemucs_path,
+            architecture=DEMUCS_ARCH_TYPE,
+            precision="fp32",
+            device="cpu",
+            demucs_stems="vocal",
+            save_format="opus",
+            bitrate="auto",
+        )
+        self.assertEqual(md_opus.save_format, OPUS)
+        self.assertEqual(md_opus.opus_bit_set, "192k")
+        self.assertEqual(md_opus.output_bitrate, "192k")
+
+        # Expected stem paths for Demucs ALL_STEMS (.m4a), single-stem (.opus), and MDX (.mp3/.flac/.opus)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            song = tmp_path / "song.wav"
+            song.touch()
+
+            m4a_names = {p.name for p in get_expected_stem_paths(md_m4a, song, tmp_path)}
+            self.assertEqual(
+                m4a_names,
+                {"song_(Bass).m4a", "song_(Drums).m4a", "song_(Other).m4a", "song_(Vocals).m4a"},
+            )
+
+            opus_vocal_names = {p.name for p in get_expected_stem_paths(md_opus, song, tmp_path)}
+            self.assertEqual(opus_vocal_names, {"song_(Vocals).opus", "song_(Instrumental).opus"})
+
+            for fmt, ext in ((WAV, ".wav"), (FLAC, ".flac"), (MP3, ".mp3"), (M4A, ".m4a"), (OPUS, ".opus")):
+                md_mdx = HeadlessModelData(
+                    process_method=MDX_ARCH_TYPE,
+                    primary_stem="Instrumental",
+                    secondary_stem="Vocals",
+                    save_format=fmt,
+                )
+                names = {p.name for p in get_expected_stem_paths(md_mdx, song, tmp_path)}
+                self.assertEqual(names, {f"song_(Instrumental){ext}", f"song_(Vocals){ext}"})
+
+    def test_handle_run_preflight_ffmpeg_missing_fails_fast(self):
+        """Verify missing FFmpeg aborts handle_run() before inference for non-WAV formats, but not WAV."""
+        parser = build_parser()
+        htdemucs_path, _ = resolve_model_file("htdemucs.onnx", backend="demucs")
+
+        for fmt in ("m4a", "opus", "mp3", "flac"):
+            args = parser.parse_args([
+                "run", "-b", "demucs", "-a", "nonexistent_track.wav", "-m", str(htdemucs_path),
+                "-f", fmt, "--device", "cpu",
+            ])
+            buf = io.StringIO()
+            with mock.patch("uvr_cli.cli._is_ffmpeg_available", return_value=False), mock.patch(
+                "uvr_cli.runner.execute_inference"
+            ) as mock_exec, contextlib.redirect_stdout(buf):
+                rc = handle_run(args)
+            self.assertEqual(rc, 1)
+            self.assertIn("FFmpeg", buf.getvalue())
+            mock_exec.assert_not_called()
+
+        # Lossless WAV does not require FFmpeg (proceeds past FFmpeg check to input file check)
+        args_wav = parser.parse_args([
+            "run", "-b", "demucs", "-a", "nonexistent_track.wav", "-m", str(htdemucs_path),
+            "-f", "wav", "-br", "192k", "--device", "cpu",
+        ])
+        buf_wav = io.StringIO()
+        with mock.patch("uvr_cli.cli._is_ffmpeg_available", return_value=False), contextlib.redirect_stdout(buf_wav):
+            rc_wav = handle_run(args_wav)
+        self.assertEqual(rc_wav, 1)
+        self.assertIn("ignored for lossless format", buf_wav.getvalue())
+        self.assertIn("Input audio file not found", buf_wav.getvalue())
+        self.assertNotIn("FFmpeg executable was not found", buf_wav.getvalue())
+
+    def test_end_to_end_cli_run_m4a_and_opus_export(self):
+        """Verify end-to-end handle_run() exporting real M4A and Opus stems via FFmpeg without leftover WAVs."""
+        import shutil
+        import subprocess
+        import numpy as np
+        import soundfile as sf
+        import separate
+
+        parser = build_parser()
+        htdemucs_path, _ = resolve_model_file("htdemucs.onnx", backend="demucs")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            sr = 44100
+            t = np.arange(sr // 2, dtype=np.float32) / float(sr)
+            stereo = np.column_stack((0.4 * np.sin(2.0 * np.pi * 440.0 * t), 0.4 * np.sin(2.0 * np.pi * 660.0 * t)))
+            input_wav = tmp_path / "demo_track.wav"
+            sf.write(str(input_wav), stereo, sr, subtype="PCM_16")
+
+            class _FakeDemucsSeparator:
+                def __init__(self, model_data, process_data):
+                    self.model_data = model_data
+                    self.export_path = Path(process_data["export_path"])
+                    self.audio_file_base = process_data["audio_file_base"]
+
+                def seperate(self):
+                    stems = list(self.model_data.demucs_source_map.keys())
+                    for stem_name in stems:
+                        wav_path = self.export_path / f"{self.audio_file_base}_({stem_name}).wav"
+                        sf.write(str(wav_path), stereo, sr, subtype=self.model_data.wav_type_set)
+                        separate.save_format(
+                            str(wav_path),
+                            self.model_data.save_format,
+                            self.model_data.mp3_bit_set,
+                            self.model_data.m4a_bit_set,
+                            self.model_data.opus_bit_set,
+                        )
+
+            ffprobe = shutil.which("ffprobe")
+
+            for fmt, br, expected_ext, expected_codec in (
+                ("m4a", "192k", ".m4a", "aac"),
+                ("opus", "128k", ".opus", "opus"),
+            ):
+                out_dir = tmp_path / f"out_{fmt}"
+                args = parser.parse_args([
+                    "run",
+                    "-b", "demucs",
+                    "-a", str(input_wav),
+                    "-m", str(htdemucs_path),
+                    "-f", fmt,
+                    "-br", br,
+                    "-o", str(out_dir),
+                    "--device", "cpu",
+                    "-y",
+                ])
+                buf = io.StringIO()
+                with mock.patch.object(separate, "SeperateDemucs", _FakeDemucsSeparator), contextlib.redirect_stdout(buf):
+                    rc = handle_run(args)
+                self.assertEqual(rc, 0, f"handle_run failed for {fmt}: {buf.getvalue()}")
+
+                produced = sorted(p.name for p in out_dir.iterdir() if p.is_file())
+                self.assertEqual(
+                    produced,
+                    [
+                        f"demo_track_(Bass){expected_ext}",
+                        f"demo_track_(Drums){expected_ext}",
+                        f"demo_track_(Other){expected_ext}",
+                        f"demo_track_(Vocals){expected_ext}",
+                    ],
+                )
+                # Ensure zero leftover temporary WAVs and every stem is non-empty
+                for fname in produced:
+                    fpath = out_dir / fname
+                    self.assertGreater(fpath.stat().st_size, 0)
+                    if ffprobe:
+                        probe = subprocess.run(
+                            [
+                                ffprobe, "-v", "error", "-select_streams", "a:0",
+                                "-show_entries", "stream=codec_name",
+                                "-of", "default=noprint_wrappers=1:nokey=1", str(fpath),
+                            ],
+                            capture_output=True, text=True, check=False,
+                        )
+                        self.assertEqual(probe.returncode, 0)
+                        self.assertEqual(probe.stdout.strip().lower(), expected_codec)
 
 
 if __name__ == "__main__":
