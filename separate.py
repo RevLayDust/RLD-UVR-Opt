@@ -1821,6 +1821,23 @@ def resolve_demucs_display_to_path(
     return os.path.join(fallback_dir, f"{clean_name}.onnx"), False
 
 
+def _try_lazy_assemble_demucs_onnx(identifier: str, search_dirs: list[Path]) -> str | None:
+    """Attempt lazy local ONNX assembly when an official Demucs .th checkpoint exists on disk."""
+    try:
+        from engine.demucs_assembler import ensure_demucs_onnx_from_local_th
+
+        assembled = ensure_demucs_onnx_from_local_th(
+            identifier,
+            search_dirs,
+            progress_callback=lambda msg, _frac: print(f"[DEMUCS-ASSEMBLER] {msg}"),
+        )
+        if assembled is not None and assembled.is_file():
+            return str(assembled.resolve())
+    except Exception as exc:
+        print(f"[DEMUCS-ASSEMBLER] [WARN] Lazy ONNX assembly skipped for '{identifier}': {exc}")
+    return None
+
+
 def resolve_demucs_model(model_path: str, primary_stem: str = None) -> tuple[str, str, dict[str, str]]:
     """Resolve Demucs model path to a monolithic ONNX model file or detect legacy checkpoint format.
 
@@ -1875,6 +1892,9 @@ def resolve_demucs_model(model_path: str, primary_stem: str = None) -> tuple[str
             candidate = sdir / file_name
             if candidate.is_file():
                 return str(candidate.resolve()), 'onnx', {}
+        assembled = _try_lazy_assemble_demucs_onnx(file_name, search_dirs)
+        if assembled is not None:
+            return assembled, 'onnx', {}
         return model_path_str, 'onnx', {}
 
     # 2. .yaml / .yml configuration (e.g. htdemucs.yaml -> htdemucs.onnx)
@@ -1885,6 +1905,10 @@ def resolve_demucs_model(model_path: str, primary_stem: str = None) -> tuple[str
             candidate = sdir / single_onnx
             if candidate.is_file():
                 return str(candidate.resolve()), 'yaml', {}
+
+        assembled = _try_lazy_assemble_demucs_onnx(file_name, search_dirs)
+        if assembled is not None:
+            return assembled, 'yaml', {}
 
         # If no monolithic ONNX weight exists for this yaml, fall back to legacy path
         if path_obj.is_file():
@@ -1911,6 +1935,11 @@ def resolve_demucs_model(model_path: str, primary_stem: str = None) -> tuple[str
             candidate = sdir / onnx_candidate
             if candidate.is_file():
                 return str(candidate.resolve()), 'onnx', {}
+
+        if lower_name.endswith('.th'):
+            assembled = _try_lazy_assemble_demucs_onnx(model_path_str, search_dirs)
+            if assembled is not None:
+                return assembled, 'onnx', {}
 
         if path_obj.is_file():
             return str(path_obj.resolve()), 'legacy', {}
