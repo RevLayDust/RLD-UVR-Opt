@@ -50,6 +50,10 @@ from separate import (
     discover_demucs_onnx_entries, resolve_demucs_display_to_path,  # Demucs ONNX model discovery
     cuda_available, mps_available, #directml_available,
 )
+from engine.demucs_assembler import (
+    download_and_assemble_demucs,
+    find_spec_by_display_name,
+)
 from playsound import playsound
 from typing import List
 import onnx
@@ -2304,7 +2308,7 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
         """Deletes temp files"""
         
         DIRECTORIES = (BASE_PATH, VR_MODELS_DIR, MDX_MODELS_DIR, DEMUCS_MODELS_DIR, DEMUCS_NEWER_REPO_DIR)
-        EXTENSIONS = (('.aes', '.txt', '.tmp'))
+        EXTENSIONS = ('.aes', '.txt', '.tmp', '.part', '.dl.th')
         
         try:
             if os.path.isfile(f"{current_patch}{application_extension}"):
@@ -5478,7 +5482,12 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
             configure_combobox(self.model_download_mdx_Option, model_download_mdx_list, self.model_download_mdx_var, MDX_ARCH_TYPE, model_download_mdx_name)
 
         if model_type in [DEMUCS_ARCH_TYPE, ALL_TYPES]:
-            for (selectable, model) in self.demucs_download_list.items():  
+            for (selectable, model) in self.demucs_download_list.items():
+                blueprint_spec = find_spec_by_display_name(selectable)
+                if blueprint_spec is not None:
+                    if not os.path.isfile(os.path.join(DEMUCS_NEWER_REPO_DIR, blueprint_spec.onnx_filename)):
+                        self.download_demucs_models_list.append(selectable)
+                    continue
                 for name in model.items():
                     if [True for x in DEMUCS_NEWER_ARCH_TYPES if x in selectable]:
                         if not os.path.isfile(os.path.join(DEMUCS_NEWER_REPO_DIR, name[0])):
@@ -5613,7 +5622,9 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
         self.refresh_list_Button.configure(state=tk.DISABLED)
         self.manual_download_Button.configure(state=tk.DISABLED)
         
-        is_demucs_newer = [True for x in DEMUCS_NEWER_ARCH_TYPES if x in self.selected_download_var.get()]
+        selected_download_name = self.selected_download_var.get() if not is_update_app else ""
+        selected_download_arch = self.select_download_var.get()
+        is_demucs_newer = [True for x in DEMUCS_NEWER_ARCH_TYPES if x in selected_download_name]
 
         self.download_list_state(reset=False, disable_only=True)
         self.stop_download_Button_ENABLE()
@@ -5636,13 +5647,33 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
                         
                     self.download_post_action(DOWNLOAD_UPDATE_COMPLETE)
                 else:
-                    if self.select_download_var.get() == DEMUCS_ARCH_TYPE and is_demucs_newer:
-                        for model_num, model_data in enumerate(self.download_demucs_newer_models, start=1):
-                            self.download_progress_info_var.set('{} {}/{}...'.format(DOWNLOADING_ITEM, model_num, len(self.download_demucs_newer_models)))
-                            if os.path.isfile(model_data[0]):
-                                continue
+                    if selected_download_arch == DEMUCS_ARCH_TYPE and is_demucs_newer:
+                        blueprint_spec = find_spec_by_display_name(selected_download_name)
+                        if blueprint_spec is not None:
+                            target_onnx = os.path.join(DEMUCS_NEWER_REPO_DIR, blueprint_spec.onnx_filename)
+                            if os.path.isfile(target_onnx):
+                                self.download_progress_info_var.set(FILE_EXISTS)
                             else:
-                                wget.download(model_data[1], model_data[0], bar=download_progress_bar)
+                                def _assembler_progress(status_msg: str, frac: float):
+                                    pct = max(0, min(100, int(round(frac * 100))))
+                                    self.download_progress_info_var.set(status_msg)
+                                    self.download_progress_bar_var.set(pct)
+                                    self.download_progress_percent_var.set(f"{pct} %")
+
+                                download_and_assemble_demucs(
+                                    blueprint_spec.model_id,
+                                    target_dir=DEMUCS_NEWER_REPO_DIR,
+                                    keep_th=False,
+                                    write_yaml=True,
+                                    progress_callback=_assembler_progress,
+                                )
+                        else:
+                            for model_num, model_data in enumerate(self.download_demucs_newer_models, start=1):
+                                self.download_progress_info_var.set('{} {}/{}...'.format(DOWNLOADING_ITEM, model_num, len(self.download_demucs_newer_models)))
+                                if os.path.isfile(model_data[0]):
+                                    continue
+                                else:
+                                    wget.download(model_data[1], model_data[0], bar=download_progress_bar)
                     else:
                         self.download_progress_info_var.set(SINGLE_DOWNLOAD)
                         if os.path.isfile(self.download_save_path_var.get()):
