@@ -1,4 +1,6 @@
 *.onnx
+!models/Demucs_Models/onnx_blueprints/*.onnx.gz
+!models/Demucs_Models/onnx_blueprints/*.json
 *.ckpt
 *.pth
 *.pt

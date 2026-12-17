@@ -1,0 +1,5124 @@
+{
+  "schema_version": 1,
+  "model_id": "htdemucs_6s",
+  "source_th_filename": "5c90dfd2-34c22ccb.th",
+  "source_th_sha256": "34c22ccb381c6f9fdbf324f04e1e2fe21aaaf293f5ded163a162697ff9a02ddd",
+  "onnx_filename": "htdemucs_6s.onnx",
+  "initializer_count": 541,
+  "dsp_constant_count": 6,
+  "initializers": {
+    "encoder.0.conv.weight": {
+      "source": "encoder.0.conv.weight",
+      "op": "direct",
+      "shape": [
+        48,
+        4,
+        8,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "encoder.0.conv.bias": {
+      "source": "encoder.0.conv.bias",
+      "op": "direct",
+      "shape": [
+        48
+      ],
+      "dtype": "float32"
+    },
+    "encoder.0.rewrite.weight": {
+      "source": "encoder.0.rewrite.weight",
+      "op": "direct",
+      "shape": [
+        96,
+        48,
+        1,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "encoder.0.rewrite.bias": {
+      "source": "encoder.0.rewrite.bias",
+      "op": "direct",
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "encoder.0.dconv.layers.0.0.weight": {
+      "source": "encoder.0.dconv.layers.0.0.weight",
+      "op": "direct",
+      "shape": [
+        6,
+        48,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "encoder.0.dconv.layers.0.0.bias": {
+      "source": "encoder.0.dconv.layers.0.0.bias",
+      "op": "direct",
+      "shape": [
+        6
+      ],
+      "dtype": "float32"
+    },
+    "encoder.0.dconv.layers.0.3.weight": {
+      "source": "encoder.0.dconv.layers.0.3.weight",
+      "op": "direct",
+      "shape": [
+        96,
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "encoder.0.dconv.layers.0.3.bias": {
+      "source": "encoder.0.dconv.layers.0.3.bias",
+      "op": "direct",
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "encoder.0.dconv.layers.1.0.weight": {
+      "source": "encoder.0.dconv.layers.1.0.weight",
+      "op": "direct",
+      "shape": [
+        6,
+        48,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "encoder.0.dconv.layers.1.0.bias": {
+      "source": "encoder.0.dconv.layers.1.0.bias",
+      "op": "direct",
+      "shape": [
+        6
+      ],
+      "dtype": "float32"
+    },
+    "encoder.0.dconv.layers.1.3.weight": {
+      "source": "encoder.0.dconv.layers.1.3.weight",
+      "op": "direct",
+      "shape": [
+        96,
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "encoder.0.dconv.layers.1.3.bias": {
+      "source": "encoder.0.dconv.layers.1.3.bias",
+      "op": "direct",
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "encoder.1.conv.weight": {
+      "source": "encoder.1.conv.weight",
+      "op": "direct",
+      "shape": [
+        96,
+        48,
+        8,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "encoder.1.conv.bias": {
+      "source": "encoder.1.conv.bias",
+      "op": "direct",
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "encoder.1.rewrite.weight": {
+      "source": "encoder.1.rewrite.weight",
+      "op": "direct",
+      "shape": [
+        192,
+        96,
+        1,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "encoder.1.rewrite.bias": {
+      "source": "encoder.1.rewrite.bias",
+      "op": "direct",
+      "shape": [
+        192
+      ],
+      "dtype": "float32"
+    },
+    "encoder.1.dconv.layers.0.0.weight": {
+      "source": "encoder.1.dconv.layers.0.0.weight",
+      "op": "direct",
+      "shape": [
+        12,
+        96,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "encoder.1.dconv.layers.0.0.bias": {
+      "source": "encoder.1.dconv.layers.0.0.bias",
+      "op": "direct",
+      "shape": [
+        12
+      ],
+      "dtype": "float32"
+    },
+    "encoder.1.dconv.layers.0.3.weight": {
+      "source": "encoder.1.dconv.layers.0.3.weight",
+      "op": "direct",
+      "shape": [
+        192,
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "encoder.1.dconv.layers.0.3.bias": {
+      "source": "encoder.1.dconv.layers.0.3.bias",
+      "op": "direct",
+      "shape": [
+        192
+      ],
+      "dtype": "float32"
+    },
+    "encoder.1.dconv.layers.1.0.weight": {
+      "source": "encoder.1.dconv.layers.1.0.weight",
+      "op": "direct",
+      "shape": [
+        12,
+        96,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "encoder.1.dconv.layers.1.0.bias": {
+      "source": "encoder.1.dconv.layers.1.0.bias",
+      "op": "direct",
+      "shape": [
+        12
+      ],
+      "dtype": "float32"
+    },
+    "encoder.1.dconv.layers.1.3.weight": {
+      "source": "encoder.1.dconv.layers.1.3.weight",
+      "op": "direct",
+      "shape": [
+        192,
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "encoder.1.dconv.layers.1.3.bias": {
+      "source": "encoder.1.dconv.layers.1.3.bias",
+      "op": "direct",
+      "shape": [
+        192
+      ],
+      "dtype": "float32"
+    },
+    "encoder.2.conv.weight": {
+      "source": "encoder.2.conv.weight",
+      "op": "direct",
+      "shape": [
+        192,
+        96,
+        8,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "encoder.2.conv.bias": {
+      "source": "encoder.2.conv.bias",
+      "op": "direct",
+      "shape": [
+        192
+      ],
+      "dtype": "float32"
+    },
+    "encoder.2.rewrite.weight": {
+      "source": "encoder.2.rewrite.weight",
+      "op": "direct",
+      "shape": [
+        384,
+        192,
+        1,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "encoder.2.rewrite.bias": {
+      "source": "encoder.2.rewrite.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "encoder.2.dconv.layers.0.0.weight": {
+      "source": "encoder.2.dconv.layers.0.0.weight",
+      "op": "direct",
+      "shape": [
+        24,
+        192,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "encoder.2.dconv.layers.0.0.bias": {
+      "source": "encoder.2.dconv.layers.0.0.bias",
+      "op": "direct",
+      "shape": [
+        24
+      ],
+      "dtype": "float32"
+    },
+    "encoder.2.dconv.layers.0.3.weight": {
+      "source": "encoder.2.dconv.layers.0.3.weight",
+      "op": "direct",
+      "shape": [
+        384,
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "encoder.2.dconv.layers.0.3.bias": {
+      "source": "encoder.2.dconv.layers.0.3.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "encoder.2.dconv.layers.1.0.weight": {
+      "source": "encoder.2.dconv.layers.1.0.weight",
+      "op": "direct",
+      "shape": [
+        24,
+        192,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "encoder.2.dconv.layers.1.0.bias": {
+      "source": "encoder.2.dconv.layers.1.0.bias",
+      "op": "direct",
+      "shape": [
+        24
+      ],
+      "dtype": "float32"
+    },
+    "encoder.2.dconv.layers.1.3.weight": {
+      "source": "encoder.2.dconv.layers.1.3.weight",
+      "op": "direct",
+      "shape": [
+        384,
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "encoder.2.dconv.layers.1.3.bias": {
+      "source": "encoder.2.dconv.layers.1.3.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "encoder.3.conv.weight": {
+      "source": "encoder.3.conv.weight",
+      "op": "direct",
+      "shape": [
+        384,
+        192,
+        8,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "encoder.3.conv.bias": {
+      "source": "encoder.3.conv.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "encoder.3.rewrite.weight": {
+      "source": "encoder.3.rewrite.weight",
+      "op": "direct",
+      "shape": [
+        768,
+        384,
+        1,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "encoder.3.rewrite.bias": {
+      "source": "encoder.3.rewrite.bias",
+      "op": "direct",
+      "shape": [
+        768
+      ],
+      "dtype": "float32"
+    },
+    "encoder.3.dconv.layers.0.0.weight": {
+      "source": "encoder.3.dconv.layers.0.0.weight",
+      "op": "direct",
+      "shape": [
+        48,
+        384,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "encoder.3.dconv.layers.0.0.bias": {
+      "source": "encoder.3.dconv.layers.0.0.bias",
+      "op": "direct",
+      "shape": [
+        48
+      ],
+      "dtype": "float32"
+    },
+    "encoder.3.dconv.layers.0.3.weight": {
+      "source": "encoder.3.dconv.layers.0.3.weight",
+      "op": "direct",
+      "shape": [
+        768,
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "encoder.3.dconv.layers.0.3.bias": {
+      "source": "encoder.3.dconv.layers.0.3.bias",
+      "op": "direct",
+      "shape": [
+        768
+      ],
+      "dtype": "float32"
+    },
+    "encoder.3.dconv.layers.1.0.weight": {
+      "source": "encoder.3.dconv.layers.1.0.weight",
+      "op": "direct",
+      "shape": [
+        48,
+        384,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "encoder.3.dconv.layers.1.0.bias": {
+      "source": "encoder.3.dconv.layers.1.0.bias",
+      "op": "direct",
+      "shape": [
+        48
+      ],
+      "dtype": "float32"
+    },
+    "encoder.3.dconv.layers.1.3.weight": {
+      "source": "encoder.3.dconv.layers.1.3.weight",
+      "op": "direct",
+      "shape": [
+        768,
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "encoder.3.dconv.layers.1.3.bias": {
+      "source": "encoder.3.dconv.layers.1.3.bias",
+      "op": "direct",
+      "shape": [
+        768
+      ],
+      "dtype": "float32"
+    },
+    "decoder.0.conv_tr.weight": {
+      "source": "decoder.0.conv_tr.weight",
+      "op": "direct",
+      "shape": [
+        384,
+        192,
+        8,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "decoder.0.conv_tr.bias": {
+      "source": "decoder.0.conv_tr.bias",
+      "op": "direct",
+      "shape": [
+        192
+      ],
+      "dtype": "float32"
+    },
+    "decoder.0.rewrite.weight": {
+      "source": "decoder.0.rewrite.weight",
+      "op": "direct",
+      "shape": [
+        768,
+        384,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "decoder.0.rewrite.bias": {
+      "source": "decoder.0.rewrite.bias",
+      "op": "direct",
+      "shape": [
+        768
+      ],
+      "dtype": "float32"
+    },
+    "decoder.0.dconv.layers.0.0.weight": {
+      "source": "decoder.0.dconv.layers.0.0.weight",
+      "op": "direct",
+      "shape": [
+        48,
+        384,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "decoder.0.dconv.layers.0.0.bias": {
+      "source": "decoder.0.dconv.layers.0.0.bias",
+      "op": "direct",
+      "shape": [
+        48
+      ],
+      "dtype": "float32"
+    },
+    "decoder.0.dconv.layers.0.3.weight": {
+      "source": "decoder.0.dconv.layers.0.3.weight",
+      "op": "direct",
+      "shape": [
+        768,
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "decoder.0.dconv.layers.0.3.bias": {
+      "source": "decoder.0.dconv.layers.0.3.bias",
+      "op": "direct",
+      "shape": [
+        768
+      ],
+      "dtype": "float32"
+    },
+    "decoder.0.dconv.layers.1.0.weight": {
+      "source": "decoder.0.dconv.layers.1.0.weight",
+      "op": "direct",
+      "shape": [
+        48,
+        384,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "decoder.0.dconv.layers.1.0.bias": {
+      "source": "decoder.0.dconv.layers.1.0.bias",
+      "op": "direct",
+      "shape": [
+        48
+      ],
+      "dtype": "float32"
+    },
+    "decoder.0.dconv.layers.1.3.weight": {
+      "source": "decoder.0.dconv.layers.1.3.weight",
+      "op": "direct",
+      "shape": [
+        768,
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "decoder.0.dconv.layers.1.3.bias": {
+      "source": "decoder.0.dconv.layers.1.3.bias",
+      "op": "direct",
+      "shape": [
+        768
+      ],
+      "dtype": "float32"
+    },
+    "decoder.1.conv_tr.weight": {
+      "source": "decoder.1.conv_tr.weight",
+      "op": "direct",
+      "shape": [
+        192,
+        96,
+        8,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "decoder.1.conv_tr.bias": {
+      "source": "decoder.1.conv_tr.bias",
+      "op": "direct",
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "decoder.1.rewrite.weight": {
+      "source": "decoder.1.rewrite.weight",
+      "op": "direct",
+      "shape": [
+        384,
+        192,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "decoder.1.rewrite.bias": {
+      "source": "decoder.1.rewrite.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "decoder.1.dconv.layers.0.0.weight": {
+      "source": "decoder.1.dconv.layers.0.0.weight",
+      "op": "direct",
+      "shape": [
+        24,
+        192,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "decoder.1.dconv.layers.0.0.bias": {
+      "source": "decoder.1.dconv.layers.0.0.bias",
+      "op": "direct",
+      "shape": [
+        24
+      ],
+      "dtype": "float32"
+    },
+    "decoder.1.dconv.layers.0.3.weight": {
+      "source": "decoder.1.dconv.layers.0.3.weight",
+      "op": "direct",
+      "shape": [
+        384,
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "decoder.1.dconv.layers.0.3.bias": {
+      "source": "decoder.1.dconv.layers.0.3.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "decoder.1.dconv.layers.1.0.weight": {
+      "source": "decoder.1.dconv.layers.1.0.weight",
+      "op": "direct",
+      "shape": [
+        24,
+        192,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "decoder.1.dconv.layers.1.0.bias": {
+      "source": "decoder.1.dconv.layers.1.0.bias",
+      "op": "direct",
+      "shape": [
+        24
+      ],
+      "dtype": "float32"
+    },
+    "decoder.1.dconv.layers.1.3.weight": {
+      "source": "decoder.1.dconv.layers.1.3.weight",
+      "op": "direct",
+      "shape": [
+        384,
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "decoder.1.dconv.layers.1.3.bias": {
+      "source": "decoder.1.dconv.layers.1.3.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "decoder.2.conv_tr.weight": {
+      "source": "decoder.2.conv_tr.weight",
+      "op": "direct",
+      "shape": [
+        96,
+        48,
+        8,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "decoder.2.conv_tr.bias": {
+      "source": "decoder.2.conv_tr.bias",
+      "op": "direct",
+      "shape": [
+        48
+      ],
+      "dtype": "float32"
+    },
+    "decoder.2.rewrite.weight": {
+      "source": "decoder.2.rewrite.weight",
+      "op": "direct",
+      "shape": [
+        192,
+        96,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "decoder.2.rewrite.bias": {
+      "source": "decoder.2.rewrite.bias",
+      "op": "direct",
+      "shape": [
+        192
+      ],
+      "dtype": "float32"
+    },
+    "decoder.2.dconv.layers.0.0.weight": {
+      "source": "decoder.2.dconv.layers.0.0.weight",
+      "op": "direct",
+      "shape": [
+        12,
+        96,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "decoder.2.dconv.layers.0.0.bias": {
+      "source": "decoder.2.dconv.layers.0.0.bias",
+      "op": "direct",
+      "shape": [
+        12
+      ],
+      "dtype": "float32"
+    },
+    "decoder.2.dconv.layers.0.3.weight": {
+      "source": "decoder.2.dconv.layers.0.3.weight",
+      "op": "direct",
+      "shape": [
+        192,
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "decoder.2.dconv.layers.0.3.bias": {
+      "source": "decoder.2.dconv.layers.0.3.bias",
+      "op": "direct",
+      "shape": [
+        192
+      ],
+      "dtype": "float32"
+    },
+    "decoder.2.dconv.layers.1.0.weight": {
+      "source": "decoder.2.dconv.layers.1.0.weight",
+      "op": "direct",
+      "shape": [
+        12,
+        96,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "decoder.2.dconv.layers.1.0.bias": {
+      "source": "decoder.2.dconv.layers.1.0.bias",
+      "op": "direct",
+      "shape": [
+        12
+      ],
+      "dtype": "float32"
+    },
+    "decoder.2.dconv.layers.1.3.weight": {
+      "source": "decoder.2.dconv.layers.1.3.weight",
+      "op": "direct",
+      "shape": [
+        192,
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "decoder.2.dconv.layers.1.3.bias": {
+      "source": "decoder.2.dconv.layers.1.3.bias",
+      "op": "direct",
+      "shape": [
+        192
+      ],
+      "dtype": "float32"
+    },
+    "decoder.3.conv_tr.weight": {
+      "source": "decoder.3.conv_tr.weight",
+      "op": "direct",
+      "shape": [
+        48,
+        24,
+        8,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "decoder.3.conv_tr.bias": {
+      "source": "decoder.3.conv_tr.bias",
+      "op": "direct",
+      "shape": [
+        24
+      ],
+      "dtype": "float32"
+    },
+    "decoder.3.rewrite.weight": {
+      "source": "decoder.3.rewrite.weight",
+      "op": "direct",
+      "shape": [
+        96,
+        48,
+        3,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "decoder.3.rewrite.bias": {
+      "source": "decoder.3.rewrite.bias",
+      "op": "direct",
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "decoder.3.dconv.layers.0.0.weight": {
+      "source": "decoder.3.dconv.layers.0.0.weight",
+      "op": "direct",
+      "shape": [
+        6,
+        48,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "decoder.3.dconv.layers.0.0.bias": {
+      "source": "decoder.3.dconv.layers.0.0.bias",
+      "op": "direct",
+      "shape": [
+        6
+      ],
+      "dtype": "float32"
+    },
+    "decoder.3.dconv.layers.0.3.weight": {
+      "source": "decoder.3.dconv.layers.0.3.weight",
+      "op": "direct",
+      "shape": [
+        96,
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "decoder.3.dconv.layers.0.3.bias": {
+      "source": "decoder.3.dconv.layers.0.3.bias",
+      "op": "direct",
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "decoder.3.dconv.layers.1.0.weight": {
+      "source": "decoder.3.dconv.layers.1.0.weight",
+      "op": "direct",
+      "shape": [
+        6,
+        48,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "decoder.3.dconv.layers.1.0.bias": {
+      "source": "decoder.3.dconv.layers.1.0.bias",
+      "op": "direct",
+      "shape": [
+        6
+      ],
+      "dtype": "float32"
+    },
+    "decoder.3.dconv.layers.1.3.weight": {
+      "source": "decoder.3.dconv.layers.1.3.weight",
+      "op": "direct",
+      "shape": [
+        96,
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "decoder.3.dconv.layers.1.3.bias": {
+      "source": "decoder.3.dconv.layers.1.3.bias",
+      "op": "direct",
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.0.conv.weight": {
+      "source": "tencoder.0.conv.weight",
+      "op": "direct",
+      "shape": [
+        48,
+        2,
+        8
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.0.conv.bias": {
+      "source": "tencoder.0.conv.bias",
+      "op": "direct",
+      "shape": [
+        48
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.0.rewrite.weight": {
+      "source": "tencoder.0.rewrite.weight",
+      "op": "direct",
+      "shape": [
+        96,
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.0.rewrite.bias": {
+      "source": "tencoder.0.rewrite.bias",
+      "op": "direct",
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.0.dconv.layers.0.0.weight": {
+      "source": "tencoder.0.dconv.layers.0.0.weight",
+      "op": "direct",
+      "shape": [
+        6,
+        48,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.0.dconv.layers.0.0.bias": {
+      "source": "tencoder.0.dconv.layers.0.0.bias",
+      "op": "direct",
+      "shape": [
+        6
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.0.dconv.layers.0.3.weight": {
+      "source": "tencoder.0.dconv.layers.0.3.weight",
+      "op": "direct",
+      "shape": [
+        96,
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.0.dconv.layers.0.3.bias": {
+      "source": "tencoder.0.dconv.layers.0.3.bias",
+      "op": "direct",
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.0.dconv.layers.1.0.weight": {
+      "source": "tencoder.0.dconv.layers.1.0.weight",
+      "op": "direct",
+      "shape": [
+        6,
+        48,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.0.dconv.layers.1.0.bias": {
+      "source": "tencoder.0.dconv.layers.1.0.bias",
+      "op": "direct",
+      "shape": [
+        6
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.0.dconv.layers.1.3.weight": {
+      "source": "tencoder.0.dconv.layers.1.3.weight",
+      "op": "direct",
+      "shape": [
+        96,
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.0.dconv.layers.1.3.bias": {
+      "source": "tencoder.0.dconv.layers.1.3.bias",
+      "op": "direct",
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.1.conv.weight": {
+      "source": "tencoder.1.conv.weight",
+      "op": "direct",
+      "shape": [
+        96,
+        48,
+        8
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.1.conv.bias": {
+      "source": "tencoder.1.conv.bias",
+      "op": "direct",
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.1.rewrite.weight": {
+      "source": "tencoder.1.rewrite.weight",
+      "op": "direct",
+      "shape": [
+        192,
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.1.rewrite.bias": {
+      "source": "tencoder.1.rewrite.bias",
+      "op": "direct",
+      "shape": [
+        192
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.1.dconv.layers.0.0.weight": {
+      "source": "tencoder.1.dconv.layers.0.0.weight",
+      "op": "direct",
+      "shape": [
+        12,
+        96,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.1.dconv.layers.0.0.bias": {
+      "source": "tencoder.1.dconv.layers.0.0.bias",
+      "op": "direct",
+      "shape": [
+        12
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.1.dconv.layers.0.3.weight": {
+      "source": "tencoder.1.dconv.layers.0.3.weight",
+      "op": "direct",
+      "shape": [
+        192,
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.1.dconv.layers.0.3.bias": {
+      "source": "tencoder.1.dconv.layers.0.3.bias",
+      "op": "direct",
+      "shape": [
+        192
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.1.dconv.layers.1.0.weight": {
+      "source": "tencoder.1.dconv.layers.1.0.weight",
+      "op": "direct",
+      "shape": [
+        12,
+        96,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.1.dconv.layers.1.0.bias": {
+      "source": "tencoder.1.dconv.layers.1.0.bias",
+      "op": "direct",
+      "shape": [
+        12
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.1.dconv.layers.1.3.weight": {
+      "source": "tencoder.1.dconv.layers.1.3.weight",
+      "op": "direct",
+      "shape": [
+        192,
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.1.dconv.layers.1.3.bias": {
+      "source": "tencoder.1.dconv.layers.1.3.bias",
+      "op": "direct",
+      "shape": [
+        192
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.2.conv.weight": {
+      "source": "tencoder.2.conv.weight",
+      "op": "direct",
+      "shape": [
+        192,
+        96,
+        8
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.2.conv.bias": {
+      "source": "tencoder.2.conv.bias",
+      "op": "direct",
+      "shape": [
+        192
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.2.rewrite.weight": {
+      "source": "tencoder.2.rewrite.weight",
+      "op": "direct",
+      "shape": [
+        384,
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.2.rewrite.bias": {
+      "source": "tencoder.2.rewrite.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.2.dconv.layers.0.0.weight": {
+      "source": "tencoder.2.dconv.layers.0.0.weight",
+      "op": "direct",
+      "shape": [
+        24,
+        192,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.2.dconv.layers.0.0.bias": {
+      "source": "tencoder.2.dconv.layers.0.0.bias",
+      "op": "direct",
+      "shape": [
+        24
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.2.dconv.layers.0.3.weight": {
+      "source": "tencoder.2.dconv.layers.0.3.weight",
+      "op": "direct",
+      "shape": [
+        384,
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.2.dconv.layers.0.3.bias": {
+      "source": "tencoder.2.dconv.layers.0.3.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.2.dconv.layers.1.0.weight": {
+      "source": "tencoder.2.dconv.layers.1.0.weight",
+      "op": "direct",
+      "shape": [
+        24,
+        192,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.2.dconv.layers.1.0.bias": {
+      "source": "tencoder.2.dconv.layers.1.0.bias",
+      "op": "direct",
+      "shape": [
+        24
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.2.dconv.layers.1.3.weight": {
+      "source": "tencoder.2.dconv.layers.1.3.weight",
+      "op": "direct",
+      "shape": [
+        384,
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.2.dconv.layers.1.3.bias": {
+      "source": "tencoder.2.dconv.layers.1.3.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.3.conv.weight": {
+      "source": "tencoder.3.conv.weight",
+      "op": "direct",
+      "shape": [
+        384,
+        192,
+        8
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.3.conv.bias": {
+      "source": "tencoder.3.conv.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.3.rewrite.weight": {
+      "source": "tencoder.3.rewrite.weight",
+      "op": "direct",
+      "shape": [
+        768,
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.3.rewrite.bias": {
+      "source": "tencoder.3.rewrite.bias",
+      "op": "direct",
+      "shape": [
+        768
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.3.dconv.layers.0.0.weight": {
+      "source": "tencoder.3.dconv.layers.0.0.weight",
+      "op": "direct",
+      "shape": [
+        48,
+        384,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.3.dconv.layers.0.0.bias": {
+      "source": "tencoder.3.dconv.layers.0.0.bias",
+      "op": "direct",
+      "shape": [
+        48
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.3.dconv.layers.0.3.weight": {
+      "source": "tencoder.3.dconv.layers.0.3.weight",
+      "op": "direct",
+      "shape": [
+        768,
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.3.dconv.layers.0.3.bias": {
+      "source": "tencoder.3.dconv.layers.0.3.bias",
+      "op": "direct",
+      "shape": [
+        768
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.3.dconv.layers.1.0.weight": {
+      "source": "tencoder.3.dconv.layers.1.0.weight",
+      "op": "direct",
+      "shape": [
+        48,
+        384,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.3.dconv.layers.1.0.bias": {
+      "source": "tencoder.3.dconv.layers.1.0.bias",
+      "op": "direct",
+      "shape": [
+        48
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.3.dconv.layers.1.3.weight": {
+      "source": "tencoder.3.dconv.layers.1.3.weight",
+      "op": "direct",
+      "shape": [
+        768,
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tencoder.3.dconv.layers.1.3.bias": {
+      "source": "tencoder.3.dconv.layers.1.3.bias",
+      "op": "direct",
+      "shape": [
+        768
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.0.conv_tr.weight": {
+      "source": "tdecoder.0.conv_tr.weight",
+      "op": "direct",
+      "shape": [
+        384,
+        192,
+        8
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.0.conv_tr.bias": {
+      "source": "tdecoder.0.conv_tr.bias",
+      "op": "direct",
+      "shape": [
+        192
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.0.rewrite.weight": {
+      "source": "tdecoder.0.rewrite.weight",
+      "op": "direct",
+      "shape": [
+        768,
+        384,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.0.rewrite.bias": {
+      "source": "tdecoder.0.rewrite.bias",
+      "op": "direct",
+      "shape": [
+        768
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.0.dconv.layers.0.0.weight": {
+      "source": "tdecoder.0.dconv.layers.0.0.weight",
+      "op": "direct",
+      "shape": [
+        48,
+        384,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.0.dconv.layers.0.0.bias": {
+      "source": "tdecoder.0.dconv.layers.0.0.bias",
+      "op": "direct",
+      "shape": [
+        48
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.0.dconv.layers.0.3.weight": {
+      "source": "tdecoder.0.dconv.layers.0.3.weight",
+      "op": "direct",
+      "shape": [
+        768,
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.0.dconv.layers.0.3.bias": {
+      "source": "tdecoder.0.dconv.layers.0.3.bias",
+      "op": "direct",
+      "shape": [
+        768
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.0.dconv.layers.1.0.weight": {
+      "source": "tdecoder.0.dconv.layers.1.0.weight",
+      "op": "direct",
+      "shape": [
+        48,
+        384,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.0.dconv.layers.1.0.bias": {
+      "source": "tdecoder.0.dconv.layers.1.0.bias",
+      "op": "direct",
+      "shape": [
+        48
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.0.dconv.layers.1.3.weight": {
+      "source": "tdecoder.0.dconv.layers.1.3.weight",
+      "op": "direct",
+      "shape": [
+        768,
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.0.dconv.layers.1.3.bias": {
+      "source": "tdecoder.0.dconv.layers.1.3.bias",
+      "op": "direct",
+      "shape": [
+        768
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.1.conv_tr.weight": {
+      "source": "tdecoder.1.conv_tr.weight",
+      "op": "direct",
+      "shape": [
+        192,
+        96,
+        8
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.1.conv_tr.bias": {
+      "source": "tdecoder.1.conv_tr.bias",
+      "op": "direct",
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.1.rewrite.weight": {
+      "source": "tdecoder.1.rewrite.weight",
+      "op": "direct",
+      "shape": [
+        384,
+        192,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.1.rewrite.bias": {
+      "source": "tdecoder.1.rewrite.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.1.dconv.layers.0.0.weight": {
+      "source": "tdecoder.1.dconv.layers.0.0.weight",
+      "op": "direct",
+      "shape": [
+        24,
+        192,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.1.dconv.layers.0.0.bias": {
+      "source": "tdecoder.1.dconv.layers.0.0.bias",
+      "op": "direct",
+      "shape": [
+        24
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.1.dconv.layers.0.3.weight": {
+      "source": "tdecoder.1.dconv.layers.0.3.weight",
+      "op": "direct",
+      "shape": [
+        384,
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.1.dconv.layers.0.3.bias": {
+      "source": "tdecoder.1.dconv.layers.0.3.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.1.dconv.layers.1.0.weight": {
+      "source": "tdecoder.1.dconv.layers.1.0.weight",
+      "op": "direct",
+      "shape": [
+        24,
+        192,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.1.dconv.layers.1.0.bias": {
+      "source": "tdecoder.1.dconv.layers.1.0.bias",
+      "op": "direct",
+      "shape": [
+        24
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.1.dconv.layers.1.3.weight": {
+      "source": "tdecoder.1.dconv.layers.1.3.weight",
+      "op": "direct",
+      "shape": [
+        384,
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.1.dconv.layers.1.3.bias": {
+      "source": "tdecoder.1.dconv.layers.1.3.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.2.conv_tr.weight": {
+      "source": "tdecoder.2.conv_tr.weight",
+      "op": "direct",
+      "shape": [
+        96,
+        48,
+        8
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.2.conv_tr.bias": {
+      "source": "tdecoder.2.conv_tr.bias",
+      "op": "direct",
+      "shape": [
+        48
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.2.rewrite.weight": {
+      "source": "tdecoder.2.rewrite.weight",
+      "op": "direct",
+      "shape": [
+        192,
+        96,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.2.rewrite.bias": {
+      "source": "tdecoder.2.rewrite.bias",
+      "op": "direct",
+      "shape": [
+        192
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.2.dconv.layers.0.0.weight": {
+      "source": "tdecoder.2.dconv.layers.0.0.weight",
+      "op": "direct",
+      "shape": [
+        12,
+        96,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.2.dconv.layers.0.0.bias": {
+      "source": "tdecoder.2.dconv.layers.0.0.bias",
+      "op": "direct",
+      "shape": [
+        12
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.2.dconv.layers.0.3.weight": {
+      "source": "tdecoder.2.dconv.layers.0.3.weight",
+      "op": "direct",
+      "shape": [
+        192,
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.2.dconv.layers.0.3.bias": {
+      "source": "tdecoder.2.dconv.layers.0.3.bias",
+      "op": "direct",
+      "shape": [
+        192
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.2.dconv.layers.1.0.weight": {
+      "source": "tdecoder.2.dconv.layers.1.0.weight",
+      "op": "direct",
+      "shape": [
+        12,
+        96,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.2.dconv.layers.1.0.bias": {
+      "source": "tdecoder.2.dconv.layers.1.0.bias",
+      "op": "direct",
+      "shape": [
+        12
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.2.dconv.layers.1.3.weight": {
+      "source": "tdecoder.2.dconv.layers.1.3.weight",
+      "op": "direct",
+      "shape": [
+        192,
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.2.dconv.layers.1.3.bias": {
+      "source": "tdecoder.2.dconv.layers.1.3.bias",
+      "op": "direct",
+      "shape": [
+        192
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.3.conv_tr.weight": {
+      "source": "tdecoder.3.conv_tr.weight",
+      "op": "direct",
+      "shape": [
+        48,
+        12,
+        8
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.3.conv_tr.bias": {
+      "source": "tdecoder.3.conv_tr.bias",
+      "op": "direct",
+      "shape": [
+        12
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.3.rewrite.weight": {
+      "source": "tdecoder.3.rewrite.weight",
+      "op": "direct",
+      "shape": [
+        96,
+        48,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.3.rewrite.bias": {
+      "source": "tdecoder.3.rewrite.bias",
+      "op": "direct",
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.3.dconv.layers.0.0.weight": {
+      "source": "tdecoder.3.dconv.layers.0.0.weight",
+      "op": "direct",
+      "shape": [
+        6,
+        48,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.3.dconv.layers.0.0.bias": {
+      "source": "tdecoder.3.dconv.layers.0.0.bias",
+      "op": "direct",
+      "shape": [
+        6
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.3.dconv.layers.0.3.weight": {
+      "source": "tdecoder.3.dconv.layers.0.3.weight",
+      "op": "direct",
+      "shape": [
+        96,
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.3.dconv.layers.0.3.bias": {
+      "source": "tdecoder.3.dconv.layers.0.3.bias",
+      "op": "direct",
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.3.dconv.layers.1.0.weight": {
+      "source": "tdecoder.3.dconv.layers.1.0.weight",
+      "op": "direct",
+      "shape": [
+        6,
+        48,
+        3
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.3.dconv.layers.1.0.bias": {
+      "source": "tdecoder.3.dconv.layers.1.0.bias",
+      "op": "direct",
+      "shape": [
+        6
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.3.dconv.layers.1.3.weight": {
+      "source": "tdecoder.3.dconv.layers.1.3.weight",
+      "op": "direct",
+      "shape": [
+        96,
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "tdecoder.3.dconv.layers.1.3.bias": {
+      "source": "tdecoder.3.dconv.layers.1.3.bias",
+      "op": "direct",
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "freq_emb.embedding.weight": {
+      "source": "freq_emb.embedding.weight",
+      "op": "direct",
+      "shape": [
+        512,
+        48
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.norm_in.weight": {
+      "source": "crosstransformer.norm_in.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.norm_in.bias": {
+      "source": "crosstransformer.norm_in.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.norm_in_t.weight": {
+      "source": "crosstransformer.norm_in_t.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.norm_in_t.bias": {
+      "source": "crosstransformer.norm_in_t.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.0.self_attn.in_proj_bias": {
+      "source": "crosstransformer.layers.0.self_attn.in_proj_bias",
+      "op": "direct",
+      "shape": [
+        1152
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.0.self_attn.out_proj.bias": {
+      "source": "crosstransformer.layers.0.self_attn.out_proj.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.0.linear1.bias": {
+      "source": "crosstransformer.layers.0.linear1.bias",
+      "op": "direct",
+      "shape": [
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.0.linear2.bias": {
+      "source": "crosstransformer.layers.0.linear2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.0.norm1.weight": {
+      "source": "crosstransformer.layers.0.norm1.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.0.norm1.bias": {
+      "source": "crosstransformer.layers.0.norm1.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.0.norm2.weight": {
+      "source": "crosstransformer.layers.0.norm2.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.0.norm2.bias": {
+      "source": "crosstransformer.layers.0.norm2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.0.gamma_1.scale": {
+      "source": "crosstransformer.layers.0.gamma_1.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.0.gamma_2.scale": {
+      "source": "crosstransformer.layers.0.gamma_2.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.1.cross_attn.out_proj.bias": {
+      "source": "crosstransformer.layers.1.cross_attn.out_proj.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.1.linear1.bias": {
+      "source": "crosstransformer.layers.1.linear1.bias",
+      "op": "direct",
+      "shape": [
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.1.linear2.bias": {
+      "source": "crosstransformer.layers.1.linear2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.1.norm1.weight": {
+      "source": "crosstransformer.layers.1.norm1.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.1.norm1.bias": {
+      "source": "crosstransformer.layers.1.norm1.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.1.norm2.weight": {
+      "source": "crosstransformer.layers.1.norm2.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.1.norm2.bias": {
+      "source": "crosstransformer.layers.1.norm2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.1.norm3.weight": {
+      "source": "crosstransformer.layers.1.norm3.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.1.norm3.bias": {
+      "source": "crosstransformer.layers.1.norm3.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.1.gamma_1.scale": {
+      "source": "crosstransformer.layers.1.gamma_1.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.1.gamma_2.scale": {
+      "source": "crosstransformer.layers.1.gamma_2.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.2.self_attn.in_proj_bias": {
+      "source": "crosstransformer.layers.2.self_attn.in_proj_bias",
+      "op": "direct",
+      "shape": [
+        1152
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.2.self_attn.out_proj.bias": {
+      "source": "crosstransformer.layers.2.self_attn.out_proj.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.2.linear1.bias": {
+      "source": "crosstransformer.layers.2.linear1.bias",
+      "op": "direct",
+      "shape": [
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.2.linear2.bias": {
+      "source": "crosstransformer.layers.2.linear2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.2.norm1.weight": {
+      "source": "crosstransformer.layers.2.norm1.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.2.norm1.bias": {
+      "source": "crosstransformer.layers.2.norm1.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.2.norm2.weight": {
+      "source": "crosstransformer.layers.2.norm2.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.2.norm2.bias": {
+      "source": "crosstransformer.layers.2.norm2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.2.gamma_1.scale": {
+      "source": "crosstransformer.layers.2.gamma_1.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.2.gamma_2.scale": {
+      "source": "crosstransformer.layers.2.gamma_2.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.3.cross_attn.out_proj.bias": {
+      "source": "crosstransformer.layers.3.cross_attn.out_proj.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.3.linear1.bias": {
+      "source": "crosstransformer.layers.3.linear1.bias",
+      "op": "direct",
+      "shape": [
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.3.linear2.bias": {
+      "source": "crosstransformer.layers.3.linear2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.3.norm1.weight": {
+      "source": "crosstransformer.layers.3.norm1.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.3.norm1.bias": {
+      "source": "crosstransformer.layers.3.norm1.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.3.norm2.weight": {
+      "source": "crosstransformer.layers.3.norm2.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.3.norm2.bias": {
+      "source": "crosstransformer.layers.3.norm2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.3.norm3.weight": {
+      "source": "crosstransformer.layers.3.norm3.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.3.norm3.bias": {
+      "source": "crosstransformer.layers.3.norm3.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.3.gamma_1.scale": {
+      "source": "crosstransformer.layers.3.gamma_1.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.3.gamma_2.scale": {
+      "source": "crosstransformer.layers.3.gamma_2.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.4.self_attn.in_proj_bias": {
+      "source": "crosstransformer.layers.4.self_attn.in_proj_bias",
+      "op": "direct",
+      "shape": [
+        1152
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.4.self_attn.out_proj.bias": {
+      "source": "crosstransformer.layers.4.self_attn.out_proj.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.4.linear1.bias": {
+      "source": "crosstransformer.layers.4.linear1.bias",
+      "op": "direct",
+      "shape": [
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.4.linear2.bias": {
+      "source": "crosstransformer.layers.4.linear2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.4.norm1.weight": {
+      "source": "crosstransformer.layers.4.norm1.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.4.norm1.bias": {
+      "source": "crosstransformer.layers.4.norm1.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.4.norm2.weight": {
+      "source": "crosstransformer.layers.4.norm2.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.4.norm2.bias": {
+      "source": "crosstransformer.layers.4.norm2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.4.gamma_1.scale": {
+      "source": "crosstransformer.layers.4.gamma_1.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers.4.gamma_2.scale": {
+      "source": "crosstransformer.layers.4.gamma_2.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.0.self_attn.in_proj_bias": {
+      "source": "crosstransformer.layers_t.0.self_attn.in_proj_bias",
+      "op": "direct",
+      "shape": [
+        1152
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.0.self_attn.out_proj.bias": {
+      "source": "crosstransformer.layers_t.0.self_attn.out_proj.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.0.linear1.bias": {
+      "source": "crosstransformer.layers_t.0.linear1.bias",
+      "op": "direct",
+      "shape": [
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.0.linear2.bias": {
+      "source": "crosstransformer.layers_t.0.linear2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.0.norm1.weight": {
+      "source": "crosstransformer.layers_t.0.norm1.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.0.norm1.bias": {
+      "source": "crosstransformer.layers_t.0.norm1.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.0.norm2.weight": {
+      "source": "crosstransformer.layers_t.0.norm2.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.0.norm2.bias": {
+      "source": "crosstransformer.layers_t.0.norm2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.0.gamma_1.scale": {
+      "source": "crosstransformer.layers_t.0.gamma_1.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.0.gamma_2.scale": {
+      "source": "crosstransformer.layers_t.0.gamma_2.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.1.cross_attn.out_proj.bias": {
+      "source": "crosstransformer.layers_t.1.cross_attn.out_proj.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.1.linear1.bias": {
+      "source": "crosstransformer.layers_t.1.linear1.bias",
+      "op": "direct",
+      "shape": [
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.1.linear2.bias": {
+      "source": "crosstransformer.layers_t.1.linear2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.1.norm1.weight": {
+      "source": "crosstransformer.layers_t.1.norm1.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.1.norm1.bias": {
+      "source": "crosstransformer.layers_t.1.norm1.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.1.norm2.weight": {
+      "source": "crosstransformer.layers_t.1.norm2.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.1.norm2.bias": {
+      "source": "crosstransformer.layers_t.1.norm2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.1.norm3.weight": {
+      "source": "crosstransformer.layers_t.1.norm3.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.1.norm3.bias": {
+      "source": "crosstransformer.layers_t.1.norm3.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.1.gamma_1.scale": {
+      "source": "crosstransformer.layers_t.1.gamma_1.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.1.gamma_2.scale": {
+      "source": "crosstransformer.layers_t.1.gamma_2.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.2.self_attn.in_proj_bias": {
+      "source": "crosstransformer.layers_t.2.self_attn.in_proj_bias",
+      "op": "direct",
+      "shape": [
+        1152
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.2.self_attn.out_proj.bias": {
+      "source": "crosstransformer.layers_t.2.self_attn.out_proj.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.2.linear1.bias": {
+      "source": "crosstransformer.layers_t.2.linear1.bias",
+      "op": "direct",
+      "shape": [
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.2.linear2.bias": {
+      "source": "crosstransformer.layers_t.2.linear2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.2.norm1.weight": {
+      "source": "crosstransformer.layers_t.2.norm1.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.2.norm1.bias": {
+      "source": "crosstransformer.layers_t.2.norm1.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.2.norm2.weight": {
+      "source": "crosstransformer.layers_t.2.norm2.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.2.norm2.bias": {
+      "source": "crosstransformer.layers_t.2.norm2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.2.gamma_1.scale": {
+      "source": "crosstransformer.layers_t.2.gamma_1.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.2.gamma_2.scale": {
+      "source": "crosstransformer.layers_t.2.gamma_2.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.3.cross_attn.out_proj.bias": {
+      "source": "crosstransformer.layers_t.3.cross_attn.out_proj.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.3.linear1.bias": {
+      "source": "crosstransformer.layers_t.3.linear1.bias",
+      "op": "direct",
+      "shape": [
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.3.linear2.bias": {
+      "source": "crosstransformer.layers_t.3.linear2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.3.norm1.weight": {
+      "source": "crosstransformer.layers_t.3.norm1.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.3.norm1.bias": {
+      "source": "crosstransformer.layers_t.3.norm1.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.3.norm2.weight": {
+      "source": "crosstransformer.layers_t.3.norm2.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.3.norm2.bias": {
+      "source": "crosstransformer.layers_t.3.norm2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.3.norm3.weight": {
+      "source": "crosstransformer.layers_t.3.norm3.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.3.norm3.bias": {
+      "source": "crosstransformer.layers_t.3.norm3.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.3.gamma_1.scale": {
+      "source": "crosstransformer.layers_t.3.gamma_1.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.3.gamma_2.scale": {
+      "source": "crosstransformer.layers_t.3.gamma_2.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.4.self_attn.in_proj_bias": {
+      "source": "crosstransformer.layers_t.4.self_attn.in_proj_bias",
+      "op": "direct",
+      "shape": [
+        1152
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.4.self_attn.out_proj.bias": {
+      "source": "crosstransformer.layers_t.4.self_attn.out_proj.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.4.linear1.bias": {
+      "source": "crosstransformer.layers_t.4.linear1.bias",
+      "op": "direct",
+      "shape": [
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.4.linear2.bias": {
+      "source": "crosstransformer.layers_t.4.linear2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.4.norm1.weight": {
+      "source": "crosstransformer.layers_t.4.norm1.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.4.norm1.bias": {
+      "source": "crosstransformer.layers_t.4.norm1.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.4.norm2.weight": {
+      "source": "crosstransformer.layers_t.4.norm2.weight",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.4.norm2.bias": {
+      "source": "crosstransformer.layers_t.4.norm2.bias",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.4.gamma_1.scale": {
+      "source": "crosstransformer.layers_t.4.gamma_1.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "crosstransformer.layers_t.4.gamma_2.scale": {
+      "source": "crosstransformer.layers_t.4.gamma_2.scale",
+      "op": "direct",
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5018": {
+      "source": "tencoder.0.dconv.layers.0.1.weight",
+      "op": "reshape",
+      "shape": [
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5019": {
+      "source": "tencoder.0.dconv.layers.0.1.bias",
+      "op": "reshape",
+      "shape": [
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5020": {
+      "source": "tencoder.0.dconv.layers.0.4.weight",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5021": {
+      "source": "tencoder.0.dconv.layers.0.4.bias",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5022": {
+      "source": "tencoder.0.dconv.layers.0.6.scale",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5023": {
+      "source": "tencoder.0.dconv.layers.1.1.weight",
+      "op": "reshape",
+      "shape": [
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5024": {
+      "source": "tencoder.0.dconv.layers.1.1.bias",
+      "op": "reshape",
+      "shape": [
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5025": {
+      "source": "tencoder.0.dconv.layers.1.4.weight",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5026": {
+      "source": "tencoder.0.dconv.layers.1.4.bias",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5027": {
+      "source": "tencoder.0.dconv.layers.1.6.scale",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5029": {
+      "source": "encoder.0.dconv.layers.0.1.weight",
+      "op": "reshape",
+      "shape": [
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5030": {
+      "source": "encoder.0.dconv.layers.0.1.bias",
+      "op": "reshape",
+      "shape": [
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5031": {
+      "source": "encoder.0.dconv.layers.0.4.weight",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5032": {
+      "source": "encoder.0.dconv.layers.0.4.bias",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5033": {
+      "source": "encoder.0.dconv.layers.0.6.scale",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5034": {
+      "source": "encoder.0.dconv.layers.1.1.weight",
+      "op": "reshape",
+      "shape": [
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5035": {
+      "source": "encoder.0.dconv.layers.1.1.bias",
+      "op": "reshape",
+      "shape": [
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5036": {
+      "source": "encoder.0.dconv.layers.1.4.weight",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5037": {
+      "source": "encoder.0.dconv.layers.1.4.bias",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5038": {
+      "source": "encoder.0.dconv.layers.1.6.scale",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5042": {
+      "source": "tencoder.1.dconv.layers.0.1.weight",
+      "op": "reshape",
+      "shape": [
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5043": {
+      "source": "tencoder.1.dconv.layers.0.1.bias",
+      "op": "reshape",
+      "shape": [
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5044": {
+      "source": "tencoder.1.dconv.layers.0.4.weight",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5045": {
+      "source": "tencoder.1.dconv.layers.0.4.bias",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5046": {
+      "source": "tencoder.1.dconv.layers.0.6.scale",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5047": {
+      "source": "tencoder.1.dconv.layers.1.1.weight",
+      "op": "reshape",
+      "shape": [
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5048": {
+      "source": "tencoder.1.dconv.layers.1.1.bias",
+      "op": "reshape",
+      "shape": [
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5049": {
+      "source": "tencoder.1.dconv.layers.1.4.weight",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5050": {
+      "source": "tencoder.1.dconv.layers.1.4.bias",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5051": {
+      "source": "tencoder.1.dconv.layers.1.6.scale",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5053": {
+      "source": "encoder.1.dconv.layers.0.1.weight",
+      "op": "reshape",
+      "shape": [
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5054": {
+      "source": "encoder.1.dconv.layers.0.1.bias",
+      "op": "reshape",
+      "shape": [
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5055": {
+      "source": "encoder.1.dconv.layers.0.4.weight",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5056": {
+      "source": "encoder.1.dconv.layers.0.4.bias",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5057": {
+      "source": "encoder.1.dconv.layers.0.6.scale",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5058": {
+      "source": "encoder.1.dconv.layers.1.1.weight",
+      "op": "reshape",
+      "shape": [
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5059": {
+      "source": "encoder.1.dconv.layers.1.1.bias",
+      "op": "reshape",
+      "shape": [
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5060": {
+      "source": "encoder.1.dconv.layers.1.4.weight",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5061": {
+      "source": "encoder.1.dconv.layers.1.4.bias",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5062": {
+      "source": "encoder.1.dconv.layers.1.6.scale",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5066": {
+      "source": "tencoder.2.dconv.layers.0.1.weight",
+      "op": "reshape",
+      "shape": [
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5067": {
+      "source": "tencoder.2.dconv.layers.0.1.bias",
+      "op": "reshape",
+      "shape": [
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5068": {
+      "source": "tencoder.2.dconv.layers.0.4.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5069": {
+      "source": "tencoder.2.dconv.layers.0.4.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5070": {
+      "source": "tencoder.2.dconv.layers.0.6.scale",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5071": {
+      "source": "tencoder.2.dconv.layers.1.1.weight",
+      "op": "reshape",
+      "shape": [
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5072": {
+      "source": "tencoder.2.dconv.layers.1.1.bias",
+      "op": "reshape",
+      "shape": [
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5073": {
+      "source": "tencoder.2.dconv.layers.1.4.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5074": {
+      "source": "tencoder.2.dconv.layers.1.4.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5075": {
+      "source": "tencoder.2.dconv.layers.1.6.scale",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5077": {
+      "source": "encoder.2.dconv.layers.0.1.weight",
+      "op": "reshape",
+      "shape": [
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5078": {
+      "source": "encoder.2.dconv.layers.0.1.bias",
+      "op": "reshape",
+      "shape": [
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5079": {
+      "source": "encoder.2.dconv.layers.0.4.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5080": {
+      "source": "encoder.2.dconv.layers.0.4.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5081": {
+      "source": "encoder.2.dconv.layers.0.6.scale",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5082": {
+      "source": "encoder.2.dconv.layers.1.1.weight",
+      "op": "reshape",
+      "shape": [
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5083": {
+      "source": "encoder.2.dconv.layers.1.1.bias",
+      "op": "reshape",
+      "shape": [
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5084": {
+      "source": "encoder.2.dconv.layers.1.4.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5085": {
+      "source": "encoder.2.dconv.layers.1.4.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5086": {
+      "source": "encoder.2.dconv.layers.1.6.scale",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5090": {
+      "source": "tencoder.3.dconv.layers.0.1.weight",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5091": {
+      "source": "tencoder.3.dconv.layers.0.1.bias",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5092": {
+      "source": "tencoder.3.dconv.layers.0.4.weight",
+      "op": "reshape",
+      "shape": [
+        768,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5093": {
+      "source": "tencoder.3.dconv.layers.0.4.bias",
+      "op": "reshape",
+      "shape": [
+        768,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5094": {
+      "source": "tencoder.3.dconv.layers.0.6.scale",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5095": {
+      "source": "tencoder.3.dconv.layers.1.1.weight",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5096": {
+      "source": "tencoder.3.dconv.layers.1.1.bias",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5097": {
+      "source": "tencoder.3.dconv.layers.1.4.weight",
+      "op": "reshape",
+      "shape": [
+        768,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5098": {
+      "source": "tencoder.3.dconv.layers.1.4.bias",
+      "op": "reshape",
+      "shape": [
+        768,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5099": {
+      "source": "tencoder.3.dconv.layers.1.6.scale",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5101": {
+      "source": "encoder.3.dconv.layers.0.1.weight",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5102": {
+      "source": "encoder.3.dconv.layers.0.1.bias",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5103": {
+      "source": "encoder.3.dconv.layers.0.4.weight",
+      "op": "reshape",
+      "shape": [
+        768,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5104": {
+      "source": "encoder.3.dconv.layers.0.4.bias",
+      "op": "reshape",
+      "shape": [
+        768,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5105": {
+      "source": "encoder.3.dconv.layers.0.6.scale",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5106": {
+      "source": "encoder.3.dconv.layers.1.1.weight",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5107": {
+      "source": "encoder.3.dconv.layers.1.1.bias",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5108": {
+      "source": "encoder.3.dconv.layers.1.4.weight",
+      "op": "reshape",
+      "shape": [
+        768,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5109": {
+      "source": "encoder.3.dconv.layers.1.4.bias",
+      "op": "reshape",
+      "shape": [
+        768,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5110": {
+      "source": "encoder.3.dconv.layers.1.6.scale",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5161": {
+      "source": "crosstransformer.layers.0.self_attn.in_proj_weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        1152
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5162": {
+      "source": "crosstransformer.layers.0.self_attn.out_proj.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5163": {
+      "source": "crosstransformer.layers.0.linear1.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5164": {
+      "source": "crosstransformer.layers.0.linear2.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        1536,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5165": {
+      "source": "crosstransformer.layers.0.norm_out.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5166": {
+      "source": "crosstransformer.layers.0.norm_out.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5167": {
+      "source": "crosstransformer.layers_t.0.self_attn.in_proj_weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        1152
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5168": {
+      "source": "crosstransformer.layers_t.0.self_attn.out_proj.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5169": {
+      "source": "crosstransformer.layers_t.0.linear1.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5170": {
+      "source": "crosstransformer.layers_t.0.linear2.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        1536,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5171": {
+      "source": "crosstransformer.layers_t.0.norm_out.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5172": {
+      "source": "crosstransformer.layers_t.0.norm_out.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5188": {
+      "source": "crosstransformer.layers.1.cross_attn.in_proj_bias",
+      "op": "slice",
+      "axis": 0,
+      "start": 0,
+      "end": 384,
+      "transpose": false,
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5190": {
+      "source": "crosstransformer.layers.1.cross_attn.in_proj_bias",
+      "op": "slice",
+      "axis": 0,
+      "start": 384,
+      "end": 768,
+      "transpose": false,
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5192": {
+      "source": "crosstransformer.layers.1.cross_attn.in_proj_bias",
+      "op": "slice",
+      "axis": 0,
+      "start": 768,
+      "end": 1152,
+      "transpose": false,
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5193": {
+      "source": "crosstransformer.layers.1.cross_attn.in_proj_weight",
+      "op": "slice",
+      "axis": 0,
+      "start": 0,
+      "end": 384,
+      "transpose": true,
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5194": {
+      "source": "crosstransformer.layers.1.cross_attn.in_proj_weight",
+      "op": "slice",
+      "axis": 0,
+      "start": 384,
+      "end": 768,
+      "transpose": true,
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5195": {
+      "source": "crosstransformer.layers.1.cross_attn.in_proj_weight",
+      "op": "slice",
+      "axis": 0,
+      "start": 768,
+      "end": 1152,
+      "transpose": true,
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5196": {
+      "source": "crosstransformer.layers.1.cross_attn.out_proj.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5197": {
+      "source": "crosstransformer.layers.1.linear1.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5198": {
+      "source": "crosstransformer.layers.1.linear2.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        1536,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5199": {
+      "source": "crosstransformer.layers.1.norm_out.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5200": {
+      "source": "crosstransformer.layers.1.norm_out.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5216": {
+      "source": "crosstransformer.layers_t.1.cross_attn.in_proj_bias",
+      "op": "slice",
+      "axis": 0,
+      "start": 0,
+      "end": 384,
+      "transpose": false,
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5218": {
+      "source": "crosstransformer.layers_t.1.cross_attn.in_proj_bias",
+      "op": "slice",
+      "axis": 0,
+      "start": 384,
+      "end": 768,
+      "transpose": false,
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5220": {
+      "source": "crosstransformer.layers_t.1.cross_attn.in_proj_bias",
+      "op": "slice",
+      "axis": 0,
+      "start": 768,
+      "end": 1152,
+      "transpose": false,
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5221": {
+      "source": "crosstransformer.layers_t.1.cross_attn.in_proj_weight",
+      "op": "slice",
+      "axis": 0,
+      "start": 0,
+      "end": 384,
+      "transpose": true,
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5222": {
+      "source": "crosstransformer.layers_t.1.cross_attn.in_proj_weight",
+      "op": "slice",
+      "axis": 0,
+      "start": 384,
+      "end": 768,
+      "transpose": true,
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5223": {
+      "source": "crosstransformer.layers_t.1.cross_attn.in_proj_weight",
+      "op": "slice",
+      "axis": 0,
+      "start": 768,
+      "end": 1152,
+      "transpose": true,
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5224": {
+      "source": "crosstransformer.layers_t.1.cross_attn.out_proj.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5225": {
+      "source": "crosstransformer.layers_t.1.linear1.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5226": {
+      "source": "crosstransformer.layers_t.1.linear2.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        1536,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5227": {
+      "source": "crosstransformer.layers_t.1.norm_out.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5228": {
+      "source": "crosstransformer.layers_t.1.norm_out.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5229": {
+      "source": "crosstransformer.layers.2.self_attn.in_proj_weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        1152
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5230": {
+      "source": "crosstransformer.layers.2.self_attn.out_proj.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5231": {
+      "source": "crosstransformer.layers.2.linear1.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5232": {
+      "source": "crosstransformer.layers.2.linear2.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        1536,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5233": {
+      "source": "crosstransformer.layers.2.norm_out.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5234": {
+      "source": "crosstransformer.layers.2.norm_out.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5235": {
+      "source": "crosstransformer.layers_t.2.self_attn.in_proj_weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        1152
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5236": {
+      "source": "crosstransformer.layers_t.2.self_attn.out_proj.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5237": {
+      "source": "crosstransformer.layers_t.2.linear1.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5238": {
+      "source": "crosstransformer.layers_t.2.linear2.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        1536,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5239": {
+      "source": "crosstransformer.layers_t.2.norm_out.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5240": {
+      "source": "crosstransformer.layers_t.2.norm_out.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5256": {
+      "source": "crosstransformer.layers.3.cross_attn.in_proj_bias",
+      "op": "slice",
+      "axis": 0,
+      "start": 0,
+      "end": 384,
+      "transpose": false,
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5258": {
+      "source": "crosstransformer.layers.3.cross_attn.in_proj_bias",
+      "op": "slice",
+      "axis": 0,
+      "start": 384,
+      "end": 768,
+      "transpose": false,
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5260": {
+      "source": "crosstransformer.layers.3.cross_attn.in_proj_bias",
+      "op": "slice",
+      "axis": 0,
+      "start": 768,
+      "end": 1152,
+      "transpose": false,
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5261": {
+      "source": "crosstransformer.layers.3.cross_attn.in_proj_weight",
+      "op": "slice",
+      "axis": 0,
+      "start": 0,
+      "end": 384,
+      "transpose": true,
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5262": {
+      "source": "crosstransformer.layers.3.cross_attn.in_proj_weight",
+      "op": "slice",
+      "axis": 0,
+      "start": 384,
+      "end": 768,
+      "transpose": true,
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5263": {
+      "source": "crosstransformer.layers.3.cross_attn.in_proj_weight",
+      "op": "slice",
+      "axis": 0,
+      "start": 768,
+      "end": 1152,
+      "transpose": true,
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5264": {
+      "source": "crosstransformer.layers.3.cross_attn.out_proj.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5265": {
+      "source": "crosstransformer.layers.3.linear1.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5266": {
+      "source": "crosstransformer.layers.3.linear2.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        1536,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5267": {
+      "source": "crosstransformer.layers.3.norm_out.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5268": {
+      "source": "crosstransformer.layers.3.norm_out.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5284": {
+      "source": "crosstransformer.layers_t.3.cross_attn.in_proj_bias",
+      "op": "slice",
+      "axis": 0,
+      "start": 0,
+      "end": 384,
+      "transpose": false,
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5286": {
+      "source": "crosstransformer.layers_t.3.cross_attn.in_proj_bias",
+      "op": "slice",
+      "axis": 0,
+      "start": 384,
+      "end": 768,
+      "transpose": false,
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5288": {
+      "source": "crosstransformer.layers_t.3.cross_attn.in_proj_bias",
+      "op": "slice",
+      "axis": 0,
+      "start": 768,
+      "end": 1152,
+      "transpose": false,
+      "shape": [
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5289": {
+      "source": "crosstransformer.layers_t.3.cross_attn.in_proj_weight",
+      "op": "slice",
+      "axis": 0,
+      "start": 0,
+      "end": 384,
+      "transpose": true,
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5290": {
+      "source": "crosstransformer.layers_t.3.cross_attn.in_proj_weight",
+      "op": "slice",
+      "axis": 0,
+      "start": 384,
+      "end": 768,
+      "transpose": true,
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5291": {
+      "source": "crosstransformer.layers_t.3.cross_attn.in_proj_weight",
+      "op": "slice",
+      "axis": 0,
+      "start": 768,
+      "end": 1152,
+      "transpose": true,
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5292": {
+      "source": "crosstransformer.layers_t.3.cross_attn.out_proj.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5293": {
+      "source": "crosstransformer.layers_t.3.linear1.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5294": {
+      "source": "crosstransformer.layers_t.3.linear2.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        1536,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5295": {
+      "source": "crosstransformer.layers_t.3.norm_out.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5296": {
+      "source": "crosstransformer.layers_t.3.norm_out.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5297": {
+      "source": "crosstransformer.layers.4.self_attn.in_proj_weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        1152
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5298": {
+      "source": "crosstransformer.layers.4.self_attn.out_proj.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5299": {
+      "source": "crosstransformer.layers.4.linear1.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5300": {
+      "source": "crosstransformer.layers.4.linear2.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        1536,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5301": {
+      "source": "crosstransformer.layers.4.norm_out.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5302": {
+      "source": "crosstransformer.layers.4.norm_out.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5303": {
+      "source": "crosstransformer.layers_t.4.self_attn.in_proj_weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        1152
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5304": {
+      "source": "crosstransformer.layers_t.4.self_attn.out_proj.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5305": {
+      "source": "crosstransformer.layers_t.4.linear1.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        384,
+        1536
+      ],
+      "dtype": "float32"
+    },
+    "onnx::MatMul_5306": {
+      "source": "crosstransformer.layers_t.4.linear2.weight",
+      "op": "transpose",
+      "perm": [
+        1,
+        0
+      ],
+      "shape": [
+        1536,
+        384
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5307": {
+      "source": "crosstransformer.layers_t.4.norm_out.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5308": {
+      "source": "crosstransformer.layers_t.4.norm_out.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5310": {
+      "source": "decoder.0.dconv.layers.0.1.weight",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5311": {
+      "source": "decoder.0.dconv.layers.0.1.bias",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5312": {
+      "source": "decoder.0.dconv.layers.0.4.weight",
+      "op": "reshape",
+      "shape": [
+        768,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5313": {
+      "source": "decoder.0.dconv.layers.0.4.bias",
+      "op": "reshape",
+      "shape": [
+        768,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5314": {
+      "source": "decoder.0.dconv.layers.0.6.scale",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5315": {
+      "source": "decoder.0.dconv.layers.1.1.weight",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5316": {
+      "source": "decoder.0.dconv.layers.1.1.bias",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5317": {
+      "source": "decoder.0.dconv.layers.1.4.weight",
+      "op": "reshape",
+      "shape": [
+        768,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5318": {
+      "source": "decoder.0.dconv.layers.1.4.bias",
+      "op": "reshape",
+      "shape": [
+        768,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5319": {
+      "source": "decoder.0.dconv.layers.1.6.scale",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5324": {
+      "source": "tdecoder.0.dconv.layers.0.1.weight",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5325": {
+      "source": "tdecoder.0.dconv.layers.0.1.bias",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5326": {
+      "source": "tdecoder.0.dconv.layers.0.4.weight",
+      "op": "reshape",
+      "shape": [
+        768,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5327": {
+      "source": "tdecoder.0.dconv.layers.0.4.bias",
+      "op": "reshape",
+      "shape": [
+        768,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5328": {
+      "source": "tdecoder.0.dconv.layers.0.6.scale",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5329": {
+      "source": "tdecoder.0.dconv.layers.1.1.weight",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5330": {
+      "source": "tdecoder.0.dconv.layers.1.1.bias",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5331": {
+      "source": "tdecoder.0.dconv.layers.1.4.weight",
+      "op": "reshape",
+      "shape": [
+        768,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5332": {
+      "source": "tdecoder.0.dconv.layers.1.4.bias",
+      "op": "reshape",
+      "shape": [
+        768,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5333": {
+      "source": "tdecoder.0.dconv.layers.1.6.scale",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5338": {
+      "source": "decoder.1.dconv.layers.0.1.weight",
+      "op": "reshape",
+      "shape": [
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5339": {
+      "source": "decoder.1.dconv.layers.0.1.bias",
+      "op": "reshape",
+      "shape": [
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5340": {
+      "source": "decoder.1.dconv.layers.0.4.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5341": {
+      "source": "decoder.1.dconv.layers.0.4.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5342": {
+      "source": "decoder.1.dconv.layers.0.6.scale",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5343": {
+      "source": "decoder.1.dconv.layers.1.1.weight",
+      "op": "reshape",
+      "shape": [
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5344": {
+      "source": "decoder.1.dconv.layers.1.1.bias",
+      "op": "reshape",
+      "shape": [
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5345": {
+      "source": "decoder.1.dconv.layers.1.4.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5346": {
+      "source": "decoder.1.dconv.layers.1.4.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5347": {
+      "source": "decoder.1.dconv.layers.1.6.scale",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5352": {
+      "source": "tdecoder.1.dconv.layers.0.1.weight",
+      "op": "reshape",
+      "shape": [
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5353": {
+      "source": "tdecoder.1.dconv.layers.0.1.bias",
+      "op": "reshape",
+      "shape": [
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5354": {
+      "source": "tdecoder.1.dconv.layers.0.4.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5355": {
+      "source": "tdecoder.1.dconv.layers.0.4.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5356": {
+      "source": "tdecoder.1.dconv.layers.0.6.scale",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5357": {
+      "source": "tdecoder.1.dconv.layers.1.1.weight",
+      "op": "reshape",
+      "shape": [
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5358": {
+      "source": "tdecoder.1.dconv.layers.1.1.bias",
+      "op": "reshape",
+      "shape": [
+        24,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5359": {
+      "source": "tdecoder.1.dconv.layers.1.4.weight",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5360": {
+      "source": "tdecoder.1.dconv.layers.1.4.bias",
+      "op": "reshape",
+      "shape": [
+        384,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5361": {
+      "source": "tdecoder.1.dconv.layers.1.6.scale",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5366": {
+      "source": "decoder.2.dconv.layers.0.1.weight",
+      "op": "reshape",
+      "shape": [
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5367": {
+      "source": "decoder.2.dconv.layers.0.1.bias",
+      "op": "reshape",
+      "shape": [
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5368": {
+      "source": "decoder.2.dconv.layers.0.4.weight",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5369": {
+      "source": "decoder.2.dconv.layers.0.4.bias",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5370": {
+      "source": "decoder.2.dconv.layers.0.6.scale",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5371": {
+      "source": "decoder.2.dconv.layers.1.1.weight",
+      "op": "reshape",
+      "shape": [
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5372": {
+      "source": "decoder.2.dconv.layers.1.1.bias",
+      "op": "reshape",
+      "shape": [
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5373": {
+      "source": "decoder.2.dconv.layers.1.4.weight",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5374": {
+      "source": "decoder.2.dconv.layers.1.4.bias",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5375": {
+      "source": "decoder.2.dconv.layers.1.6.scale",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5380": {
+      "source": "tdecoder.2.dconv.layers.0.1.weight",
+      "op": "reshape",
+      "shape": [
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5381": {
+      "source": "tdecoder.2.dconv.layers.0.1.bias",
+      "op": "reshape",
+      "shape": [
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5382": {
+      "source": "tdecoder.2.dconv.layers.0.4.weight",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5383": {
+      "source": "tdecoder.2.dconv.layers.0.4.bias",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5384": {
+      "source": "tdecoder.2.dconv.layers.0.6.scale",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5385": {
+      "source": "tdecoder.2.dconv.layers.1.1.weight",
+      "op": "reshape",
+      "shape": [
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5386": {
+      "source": "tdecoder.2.dconv.layers.1.1.bias",
+      "op": "reshape",
+      "shape": [
+        12,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5387": {
+      "source": "tdecoder.2.dconv.layers.1.4.weight",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5388": {
+      "source": "tdecoder.2.dconv.layers.1.4.bias",
+      "op": "reshape",
+      "shape": [
+        192,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5389": {
+      "source": "tdecoder.2.dconv.layers.1.6.scale",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5395": {
+      "source": "decoder.3.dconv.layers.0.1.weight",
+      "op": "reshape",
+      "shape": [
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5396": {
+      "source": "decoder.3.dconv.layers.0.1.bias",
+      "op": "reshape",
+      "shape": [
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5397": {
+      "source": "decoder.3.dconv.layers.0.4.weight",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5398": {
+      "source": "decoder.3.dconv.layers.0.4.bias",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5399": {
+      "source": "decoder.3.dconv.layers.0.6.scale",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5400": {
+      "source": "decoder.3.dconv.layers.1.1.weight",
+      "op": "reshape",
+      "shape": [
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5401": {
+      "source": "decoder.3.dconv.layers.1.1.bias",
+      "op": "reshape",
+      "shape": [
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5402": {
+      "source": "decoder.3.dconv.layers.1.4.weight",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5403": {
+      "source": "decoder.3.dconv.layers.1.4.bias",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5404": {
+      "source": "decoder.3.dconv.layers.1.6.scale",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5409": {
+      "source": "tdecoder.3.dconv.layers.0.1.weight",
+      "op": "reshape",
+      "shape": [
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5410": {
+      "source": "tdecoder.3.dconv.layers.0.1.bias",
+      "op": "reshape",
+      "shape": [
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5411": {
+      "source": "tdecoder.3.dconv.layers.0.4.weight",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5412": {
+      "source": "tdecoder.3.dconv.layers.0.4.bias",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5413": {
+      "source": "tdecoder.3.dconv.layers.0.6.scale",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5414": {
+      "source": "tdecoder.3.dconv.layers.1.1.weight",
+      "op": "reshape",
+      "shape": [
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5415": {
+      "source": "tdecoder.3.dconv.layers.1.1.bias",
+      "op": "reshape",
+      "shape": [
+        6,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5416": {
+      "source": "tdecoder.3.dconv.layers.1.4.weight",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Add_5417": {
+      "source": "tdecoder.3.dconv.layers.1.4.bias",
+      "op": "reshape",
+      "shape": [
+        96,
+        1
+      ],
+      "dtype": "float32"
+    },
+    "onnx::Mul_5418": {
+      "source": "tdecoder.3.dconv.layers.1.6.scale",
+      "op": "reshape",
+      "shape": [
+        48,
+        1
+      ],
+      "dtype": "float32"
+    }
+  },
+  "dsp_constants": {
+    "/real_stft/Constant_14_output_0": {
+      "kind": "stft_cos",
+      "n_fft": 4096,
+      "shape": [
+        2049,
+        1,
+        4096
+      ],
+      "dtype": "float32"
+    },
+    "/real_stft/Constant_15_output_0": {
+      "kind": "stft_neg_sin",
+      "n_fft": 4096,
+      "shape": [
+        2049,
+        1,
+        4096
+      ],
+      "dtype": "float32"
+    },
+    "/crosstransformer/Constant_9_output_0": {
+      "kind": "sinusoidal_pos_inv_freq",
+      "length": 96,
+      "max_period": 10000.0,
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "/crosstransformer/Constant_54_output_0": {
+      "kind": "sinusoidal_pos_inv_freq",
+      "length": 96,
+      "max_period": 10000.0,
+      "shape": [
+        96
+      ],
+      "dtype": "float32"
+    },
+    "/real_istft/Constant_7_output_0": {
+      "kind": "istft_matmul_basis",
+      "n_fft": 4096,
+      "shape": [
+        4098,
+        4096
+      ],
+      "dtype": "float32"
+    },
+    "/real_istft/Constant_50_output_0": {
+      "kind": "istft_ola_envelope",
+      "n_fft": 4096,
+      "hop_length": 1024,
+      "num_frames": 340,
+      "center_trim": 2048,
+      "shape": [
+        347136
+      ],
+      "dtype": "float32"
+    }
+  }
+}
