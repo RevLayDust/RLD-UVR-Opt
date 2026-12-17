@@ -340,6 +340,21 @@ def resolve_model_file(model_identifier: str, backend: str) -> Tuple[Path, str]:
             demucs_dirs.append(ident_path.parent.resolve())
         demucs_dirs.extend([DEMUCS_NEWER_REPO_DIR, DEMUCS_MODELS_DIR])
 
+        def _try_lazy_assemble(ident_for_assembler: str, dirs_to_search: List[Path]) -> Optional[Path]:
+            try:
+                from engine.demucs_assembler import ensure_demucs_onnx_from_local_th
+
+                assembled = ensure_demucs_onnx_from_local_th(
+                    ident_for_assembler,
+                    dirs_to_search,
+                    progress_callback=lambda msg, _frac: print(f"[DEMUCS-ASSEMBLER] {msg}"),
+                )
+                if assembled is not None and assembled.is_file():
+                    return assembled.resolve()
+            except Exception as exc:
+                print(f"[DEMUCS-ASSEMBLER] [WARN] Lazy ONNX assembly failed for '{ident_for_assembler}': {exc}")
+            return None
+
         # 1. Explicit YAML configuration -> resolve to backing monolithic <stem>.onnx
         if ident_path.suffix.lower() in (YAML, ".yml"):
             stem_base = ident_path.stem
@@ -348,21 +363,32 @@ def resolve_model_file(model_identifier: str, backend: str) -> Tuple[Path, str]:
                 candidate = search_dir / mono_filename
                 if candidate.is_file():
                     return candidate.resolve(), DEMUCS_ARCH_TYPE
+            assembled = _try_lazy_assemble(ident_path.name, demucs_dirs)
+            if assembled is not None:
+                return assembled, DEMUCS_ARCH_TYPE
             raise FileNotFoundError(
                 f"Demucs ONNX weights '{mono_filename}' for '{ident_path.name}' could not be found "
-                f"in models/Demucs_Models/v3_v4_repo/. Ensure the monolithic .onnx file is installed."
+                f"in models/Demucs_Models/v3_v4_repo/. Ensure the monolithic .onnx file is installed "
+                f"(or run 'python -m uvr_cli download-demucs {stem_base}')."
             )
 
         # 2. Direct path check
         direct_path = ident_path.resolve()
         if direct_path.is_file():
             ext = direct_path.suffix.lower()
-            if ext != ONNX:
-                raise ValueError(
-                    f"Legacy or unsupported Demucs model format '{ext}' cannot be used in Demucs ONNX CLI mode. "
-                    f"Provide a monolithic .onnx file (or a .yaml backed by <name>.onnx). Got: {direct_path.name}"
-                )
-            return direct_path, DEMUCS_ARCH_TYPE
+            if ext == ONNX:
+                return direct_path, DEMUCS_ARCH_TYPE
+            if ext == ".th":
+                from engine.demucs_assembler import find_spec_by_th_filename
+
+                if find_spec_by_th_filename(direct_path.name) is not None:
+                    assembled = _try_lazy_assemble(str(direct_path), [direct_path.parent, *demucs_dirs])
+                    if assembled is not None:
+                        return assembled, DEMUCS_ARCH_TYPE
+            raise ValueError(
+                f"Legacy or unsupported Demucs model format '{ext}' cannot be used in Demucs ONNX CLI mode. "
+                f"Provide a monolithic .onnx file (or a .yaml backed by <name>.onnx). Got: {direct_path.name}"
+            )
 
         # 3. Search by filename or stem across Demucs model directories
         for search_dir in (DEMUCS_NEWER_REPO_DIR, DEMUCS_MODELS_DIR):
@@ -378,9 +404,15 @@ def resolve_model_file(model_identifier: str, backend: str) -> Tuple[Path, str]:
             if raw_ident.lower() in (m["name"].lower(), m["basename"].lower()):
                 return Path(m["path"]).resolve(), DEMUCS_ARCH_TYPE
 
+        # 5. Lazy assembly if an official Meta .th checkpoint already exists locally
+        assembled = _try_lazy_assemble(raw_ident, demucs_dirs)
+        if assembled is not None:
+            return assembled, DEMUCS_ARCH_TYPE
+
         raise FileNotFoundError(
             f"Demucs ONNX model '{model_identifier}' could not be located in "
-            f"models/Demucs_Models/v3_v4_repo/. Ensure the monolithic .onnx file is present."
+            f"models/Demucs_Models/v3_v4_repo/. Ensure the monolithic .onnx file is installed "
+            f"(or run 'python -m uvr_cli download-demucs htdemucs')."
         )
 
     raise ValueError(f"Unsupported backend: '{backend}'")

@@ -648,6 +648,130 @@ def handle_smoke_test(args: argparse.Namespace) -> int:
             pass
 
 
+def handle_download_demucs(args: argparse.Namespace) -> int:
+    """Handle the 'download-demucs' command to download official Meta .th weights and assemble ONNX locally."""
+    from engine.demucs_assembler import (
+        DEFAULT_DEMUCS_REPO_DIR,
+        assemble_demucs_onnx,
+        download_and_assemble_demucs,
+        find_spec_by_identifier,
+        find_spec_by_th_filename,
+        get_spec,
+        list_supported_models,
+    )
+
+    target_dir = Path(args.output_dir).resolve() if args.output_dir else DEFAULT_DEMUCS_REPO_DIR.resolve()
+    from_th = Path(args.from_th).resolve() if args.from_th else None
+
+    if from_th is not None:
+        if args.all:
+            print("[ERROR] '--from-th' cannot be combined with '--all'.")
+            return 1
+        if args.models:
+            if len(args.models) != 1:
+                print("[ERROR] '--from-th' accepts at most one model ID.")
+                return 1
+            spec = find_spec_by_identifier(args.models[0])
+            if spec is None:
+                supported = ", ".join(list_supported_models())
+                print(f"[ERROR] Unsupported Demucs model '{args.models[0]}'. Supported: {supported}.")
+                return 1
+        else:
+            spec = find_spec_by_th_filename(from_th.name)
+            if spec is None:
+                supported = ", ".join(list_supported_models())
+                print(
+                    f"[ERROR] Could not infer Demucs model from checkpoint filename '{from_th.name}'. "
+                    f"Specify the model ID explicitly (supported: {supported})."
+                )
+                return 1
+
+        out_onnx = target_dir / spec.onnx_filename
+        if out_onnx.is_file() and not args.force:
+            print(f"[OK] Already installed: {out_onnx} (use --force to reassemble)")
+            return 0
+
+        if args.allow_unverified_hash:
+            print(
+                "[WARNING] '--allow-unverified-hash' enabled: skipping official Meta SHA-256 verification "
+                "(strict pickle allowlist remains active)."
+            )
+
+        try:
+            assembled = assemble_demucs_onnx(
+                spec.model_id,
+                from_th,
+                output_path=out_onnx,
+                allow_unverified_hash=args.allow_unverified_hash,
+                delete_th_on_success=False,
+                progress_callback=lambda msg, _frac: print(f"[DEMUCS-ASSEMBLER] {msg}"),
+            )
+            yaml_path = target_dir / spec.yaml_filename
+            if not yaml_path.is_file():
+                yaml_path.write_text(spec.yaml_content, encoding="utf-8", newline="")
+            print(f"[OK] Assembled {spec.model_id} -> {assembled}")
+            return 0
+        except Exception as err:
+            print(f"[ERROR] Failed to assemble '{spec.model_id}' from '{from_th}': {err}")
+            return 1
+
+    if args.all:
+        requested_models = list(list_supported_models())
+    elif args.models:
+        requested_models = []
+        for raw_name in args.models:
+            spec = find_spec_by_identifier(raw_name)
+            if spec is None:
+                supported = ", ".join(list_supported_models())
+                print(f"[ERROR] Unsupported Demucs model '{raw_name}'. Supported: {supported}.")
+                return 1
+            if spec.model_id not in requested_models:
+                requested_models.append(spec.model_id)
+    else:
+        supported = ", ".join(list_supported_models())
+        print(f"[ERROR] Specify one or more Demucs models ({supported}) or pass '--all'.")
+        return 1
+
+    print(
+        "[INFO] Pretrained Demucs weights are downloaded directly from Meta Research's official CDN "
+        "(dl.fbaipublicfiles.com) and assembled locally into ONNX using MIT-licensed blueprints. "
+        "Pretrained weights remain subject to Meta's original model and dataset terms."
+    )
+    if args.allow_unverified_hash:
+        print(
+            "[WARNING] '--allow-unverified-hash' enabled: skipping official Meta SHA-256 verification "
+            "(strict pickle allowlist remains active)."
+        )
+
+    last_pct_printed = {"pct": -1}
+
+    def _cli_progress(msg: str, frac: float) -> None:
+        pct = max(0, min(100, int(round(frac * 100))))
+        if pct != last_pct_printed["pct"] or not msg.startswith("Downloading "):
+            last_pct_printed["pct"] = pct
+            print(f"[DEMUCS-ASSEMBLER] [{pct:3d}%] {msg}")
+
+    for model_id in requested_models:
+        spec = get_spec(model_id)
+        last_pct_printed["pct"] = -1
+        try:
+            assembled = download_and_assemble_demucs(
+                spec.model_id,
+                target_dir=target_dir,
+                allow_unverified_hash=args.allow_unverified_hash,
+                force=args.force,
+                keep_th=args.keep_th,
+                write_yaml=True,
+                progress_callback=_cli_progress,
+            )
+            print(f"[OK] Ready: {assembled}")
+        except Exception as err:
+            print(f"[ERROR] Failed to prepare '{spec.model_id}': {err}")
+            return 1
+
+    return 0
+
+
 def _add_backend_argument(subparser: argparse.ArgumentParser) -> None:
     subparser.add_argument(
         "--backend",
@@ -697,6 +821,52 @@ def build_parser() -> argparse.ArgumentParser:
     # Command: list-models
     list_parser = subparsers.add_parser("list-models", help="List available installed models for a backend")
     _add_backend_argument(list_parser)
+
+    # Command: download-demucs
+    dl_demucs_parser = subparsers.add_parser(
+        "download-demucs",
+        help="Download official Meta Demucs .th weights and assemble monolithic ONNX models locally",
+    )
+    dl_demucs_parser.add_argument(
+        "models",
+        nargs="*",
+        help="Demucs model IDs to prepare (e.g. htdemucs, htdemucs_6s)",
+    )
+    dl_demucs_parser.add_argument(
+        "--all",
+        action="store_true",
+        default=False,
+        help="Download and assemble all supported Demucs ONNX models",
+    )
+    dl_demucs_parser.add_argument(
+        "--from-th",
+        default=None,
+        help="Assemble directly from a local .th checkpoint file instead of downloading",
+    )
+    dl_demucs_parser.add_argument(
+        "--output-dir",
+        "-o",
+        default=None,
+        help="Target directory for assembled .onnx models (default: models/Demucs_Models/v3_v4_repo)",
+    )
+    dl_demucs_parser.add_argument(
+        "--keep-th",
+        action="store_true",
+        default=False,
+        help="Keep freshly downloaded .th checkpoint files after ONNX assembly",
+    )
+    dl_demucs_parser.add_argument(
+        "--force",
+        action="store_true",
+        default=False,
+        help="Reassemble even if the target .onnx file already exists",
+    )
+    dl_demucs_parser.add_argument(
+        "--allow-unverified-hash",
+        action="store_true",
+        default=False,
+        help="Opt-in bypass for pinned official Meta SHA-256 verification (pickle allowlist stays enforced)",
+    )
 
     # Command: run
     run_parser = subparsers.add_parser("run", help="Run UVR separation directly via CLI (No GUI)")
@@ -817,6 +987,8 @@ def main() -> None:
 
     if args.command == "list-models":
         sys.exit(handle_list_models(args))
+    elif args.command == "download-demucs":
+        sys.exit(handle_download_demucs(args))
     elif args.command == "run":
         sys.exit(handle_run(args))
     elif args.command == "bench":
